@@ -18,6 +18,7 @@ import argparse
 import base64
 import collections
 import io
+import itertools
 import json
 import mimetypes
 import os
@@ -136,6 +137,8 @@ def tamper(frame):
 
 # --------------------------------------------------------------------------- the lab
 class Lab:
+    DELIVERY_TIMEOUT = 30  # seconds to wait for the receiver before reporting "timeout"
+
     def __init__(self):
         install_timing_hooks()
         self.lock = threading.RLock()
@@ -145,6 +148,7 @@ class Lab:
         self.tamper_next = False
         self.pending = collections.defaultdict(collections.deque)  # (from,to) -> deque of msg dicts
         self.messages = {}
+        self._ids = itertools.count(1)  # message ids must never repeat, however many are sent
         self.workdir = tempfile.mkdtemp(prefix="secure_chat_lab_")
         self.server = ChatServer("127.0.0.1", 0, show_plaintext=True)
         self.tests = {"state": "idle"}
@@ -252,13 +256,20 @@ class Lab:
         return line
 
     # -- callbacks (client listener threads)
-    def _match(self, sender, me):
+    def _match(self, sender, me, text=None):
+        """Pair an arrival with the oldest pending send on that link (same text first, if any)."""
         with self.lock:
             q = self.pending[(sender, me)]
-            return q.popleft() if q else None
+            if not q:
+                return None
+            for msg in q:
+                if text is not None and msg.get("plaintext") == text:
+                    q.remove(msg)
+                    return msg
+            return q.popleft()
 
     def _on_text(self, me, sender, text):
-        msg = self._match(sender, me)
+        msg = self._match(sender, me, text)
         dec = take("dec_ms")
         if msg:
             msg.update(received=text, dec_ms=dec, e2e_ms=(time.perf_counter() - msg["_t0"]) * 1000,
@@ -293,7 +304,7 @@ class Lab:
         c = self.clients[sender]
         with self.send_lock:
             c.set_algorithm(algorithm)
-            msg = {"id": f"m{self.seq + 1}-{int(time.time() * 1000) % 100000}", "from": sender,
+            msg = {"id": f"m{next(self._ids)}-{int(time.time() * 1000) % 100000}", "from": sender,
                    "to": receiver, "algorithm": algorithm, "status": "sending",
                    "_t0": time.perf_counter(), "_done": threading.Event(),
                    "tampered": self.tamper_next}
@@ -323,9 +334,13 @@ class Lab:
                     if msg in self.pending[(sender, receiver)]:
                         self.pending[(sender, receiver)].remove(msg)
                 raise
-            delivered = msg["_done"].wait(30)
-        if not delivered:
-            msg.update(status="timeout")
+            delivered = msg["_done"].wait(self.DELIVERY_TIMEOUT)
+            if not delivered:
+                # Forget it, or every later message on this link would be paired with the wrong send.
+                with self.lock:
+                    if msg in self.pending[(sender, receiver)]:
+                        self.pending[(sender, receiver)].remove(msg)
+                msg.update(status="timeout")
         out = self.public(msg)
         self.emit("chat", message=out)
         return out
@@ -483,8 +498,14 @@ class Lab:
                                   cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   env={**os.environ, "PYTHONIOENCODING": "utf-8"})
             results = []
-            for m in re.finditer(r"^(test_\w+) \(tests\.(\w+)\.(\w+)\.\w+\)(?:\n.*?)? \.\.\. (\w+)", proc.stderr, re.M):
-                results.append({"test": m.group(1), "module": m.group(2), "case": m.group(3), "result": m.group(4)})
+            # A test's own output can land between "..." and its verdict, so read the verdict as the
+            # last status word before the next test's header line instead of the first word after "...".
+            heads = list(re.finditer(r"^(test_\w+) \(tests\.(\w+)\.(\w+)\.\w+\)", proc.stderr, re.M))
+            for i, m in enumerate(heads):
+                end = heads[i + 1].start() if i + 1 < len(heads) else len(proc.stderr)
+                verdicts = re.findall(r"\b(ok|FAIL|ERROR|skipped)\b", proc.stderr[m.end():end].split("\n=====")[0])
+                results.append({"test": m.group(1), "module": m.group(2), "case": m.group(3),
+                                "result": verdicts[-1] if verdicts else "unknown"})
             ran = re.search(r"Ran (\d+) tests? in ([\d.]+)s", proc.stderr)
             with self.lock:
                 self.tests = {"state": "done", "ok": proc.returncode == 0, "results": results,

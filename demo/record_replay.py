@@ -48,11 +48,11 @@ def sample_image():
     from PIL import Image, ImageDraw
     img = Image.new("RGB", (320, 160))
     d = ImageDraw.Draw(img)
-    for x in range(320):  # cyan gradient like the live lab's sample
-        t = x / 319
-        d.line([(x, 0), (x, 140)], fill=(int(14 + t * 20), int(116 + t * 95), int(144 + t * 94)))
-    d.rectangle([0, 140, 320, 160], fill=(251, 191, 36))
-    d.text((22, 60), ">_ encrypted image", fill=(6, 42, 49))
+    for x in range(320):  # graphite gradient like the live lab's (monochrome) sample
+        v = int(27 + x / 319 * 80)
+        d.line([(x, 0), (x, 140)], fill=(v, v, v + 3))
+    d.rectangle([0, 140, 320, 160], fill=(237, 237, 239))
+    d.text((22, 60), ">_ encrypted image", fill=(255, 255, 255))
     buf = io.BytesIO()
     img.save(buf, "PNG")
     return base64.b64encode(buf.getvalue()).decode()

@@ -167,7 +167,10 @@ class ReplayPageTests(unittest.TestCase):
         from demo import build_replay_page
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             html = build_replay_page.build(os.path.join(d, "index.html"))
+            self.assertTrue(os.path.getsize(os.path.join(d, "chatcrypto.js")) > 10000)
         self.assertIn('src="recording.js"', html)
+        self.assertIn('src="chatcrypto.js"', html)  # visitors' own messages are encrypted in the browser
+        self.assertNotIn('maxlength="20000" disabled', html)
         self.assertIn("Recorded replay", html)
         self.assertIn('id="live"', html)
         self.assertNotIn('src="/', html)  # relative paths only, so it works under /<repo>/ on Pages
@@ -176,7 +179,8 @@ class ReplayPageTests(unittest.TestCase):
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "recording.js")
         if not os.path.exists(path):
             self.skipTest("no recording yet (python -m demo.record_replay)")
-        text = open(path, encoding="utf-8").read()
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
         rec = json.loads(text[text.index("{"):text.rindex(";")])
         self.assertEqual(len(rec["sends"]), 6)
         self.assertTrue(rec["tests"]["ok"])

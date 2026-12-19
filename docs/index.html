@@ -4,135 +4,159 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Secure chat lab (recorded replay)</title>
-<meta name="claude:search" content="A browser lab for a DES and ElGamal encrypted chat app. A recorded replay of a real session: two real clients talked through a real relay server while the page shows every network frame, per-message encryption timings, tampering and eavesdropper attacks, a cipher benchmark, a throughput load test and the project test suite. Terminal-style dark charcoal design with cyan and amber accents and a light mode.">
+<meta name="claude:search" content="A browser lab for a DES and ElGamal encrypted chat app. A recorded replay of a real session: two real clients talked through a real relay server while the page shows every network frame, per-message encryption timings, tampering and eavesdropper attacks, a cipher benchmark, a throughput load test and the project test suite. Monochrome terminal-style design, dark by default with a light mode.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  /* Identity: a terminal-style crypto lab. Charcoal ground, cyan = secure/you, amber = ciphertext
-     bytes, coral = attacks and failures. Status is never colour-only: symbols and borders too. */
+  /* Design system: monochrome terminal lab. Black, white and grays only; dark by default.
+     Meaning never rides on colour: secure = solid outline + ✓, ciphertext = monospace bytes,
+     attacks and failures = dashed border + diagonal hatch + ✗/↯/⚠ symbols and words.
+     Type scale (px): 12 / 13 / 14 / 16 / 20 / 24.  Spacing: 4-point grid.  Contrast: AA or better. */
   :root, [data-theme="dark"] {
-    --bg: #121519; --panel: #1a1e24; --panel2: #222832; --line: #2d3440; --line2: #46505f;
-    --text: #e6ebf1; --muted: #93a0b0; --strong: #ffffff;
-    --accent: #22d3ee; --accent-ink: #062a31; --accent-soft: rgba(34, 211, 238, .12);
-    --cipher: #fbbf24; --danger: #fb7185; --danger-soft: rgba(251, 113, 133, .12);
-    --out: #1d2f36; --stripe: rgba(251, 113, 133, .10); --danger-ink: #2a0710; color-scheme: dark;
+    --bg: #0b0b0c; --panel: #131315; --panel2: #1b1b1e; --line: #2b2b2f; --line2: #4a4a50;
+    --text: #ededef; --muted: #a3a3a9; --strong: #ffffff;
+    --accent: #f2f2f3; --accent-ink: #0b0b0c; --accent-soft: rgba(255, 255, 255, .07);
+    --cipher: #d0d0d4; --danger: #ffffff; --danger-soft: rgba(255, 255, 255, .05);
+    --out: #222226; --stripe: rgba(255, 255, 255, .07); --danger-ink: #0b0b0c; color-scheme: dark;
   }
   [data-theme="light"] {
-    --bg: #f3f5f7; --panel: #ffffff; --panel2: #eef1f4; --line: #d6dce3; --line2: #a9b3bf;
-    --text: #12161c; --muted: #5a6573; --strong: #000000;
-    --accent: #0e7490; --accent-ink: #ffffff; --accent-soft: rgba(14, 116, 144, .10);
-    --cipher: #a35a00; --danger: #be123c; --danger-soft: rgba(190, 18, 60, .08);
-    --out: #e3f2f6; --stripe: rgba(190, 18, 60, .07); --danger-ink: #ffffff; color-scheme: light;
+    --bg: #f5f5f6; --panel: #ffffff; --panel2: #f0f0f2; --line: #e0e0e4; --line2: #a8a8b0;
+    --text: #111113; --muted: #55555c; --strong: #000000;
+    --accent: #111113; --accent-ink: #ffffff; --accent-soft: rgba(0, 0, 0, .05);
+    --cipher: #303035; --danger: #000000; --danger-soft: rgba(0, 0, 0, .04);
+    --out: #ebebee; --stripe: rgba(0, 0, 0, .06); --danger-ink: #ffffff; color-scheme: light;
   }
-  :root { --mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", Consolas, monospace; --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; }
+  :root {
+    --mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+    --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+    --fs-xs: 12px; --fs-sm: 13px; --fs-base: 14px; --fs-md: 16px; --fs-lg: 20px; --fs-xl: 24px;
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px;
+    --r-sm: 6px; --r-md: 10px; --r-lg: 14px;
+  }
   * { box-sizing: border-box; min-width: 0; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); overflow-x: clip; }
-  header { padding: 20px max(24px, 4vw) 12px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); background: var(--panel); }
-  h1 { margin: 0; font: 600 24px/1.1 var(--mono); letter-spacing: -.2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  h1 small { color: var(--muted); font: 400 13px var(--sans); }
-  h1 .prompt { color: var(--accent); }
-  .logo { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font: 700 13px var(--mono); }
-  h2 { margin: 0; font: 600 14px var(--mono); }
-  .ico { display: inline-block; width: 1.3em; color: var(--accent); }
-  .sub { color: var(--muted); font-size: 12.5px; }
-  .head-right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .stats { display: flex; gap: 8px; flex-wrap: wrap; }
-  .stat { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; min-width: 100px; }
-  .stat b { display: block; font: 600 17px var(--mono); font-variant-numeric: tabular-nums; }
-  .stat span { color: var(--muted); font-size: 11.5px; }
-  .stat.good b { color: var(--accent); }
-  .stat.alert { border: 2px dashed var(--danger); } .stat.alert b { color: var(--danger); }
-  main { padding: 16px max(24px, 4vw) 28px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
-  .row3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr); gap: 16px; }
-  .row2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; }
-  @media (max-width: 900px) { .row3, .row2 { grid-template-columns: minmax(0,1fr); } header { padding-inline: 16px; } main { padding-inline: 16px; } }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; }
-  .phead { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .pbody { padding: 12px 14px; overflow: auto; flex: 1; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-base)/1.55 var(--sans); overflow-x: clip; -webkit-font-smoothing: antialiased; }
+  .skip { position: absolute; left: -9999px; } .skip:focus { left: var(--s4); top: var(--s4); z-index: 10; background: var(--accent); color: var(--accent-ink); padding: var(--s2) var(--s3); border-radius: var(--r-sm); }
+  header { padding: var(--s5) max(24px, 4vw) var(--s4); display: grid; gap: var(--s4); border-bottom: 1px solid var(--line); background: var(--panel); }
+  .head-top { display: flex; gap: var(--s4); align-items: flex-start; justify-content: space-between; }
+  h1 { margin: 0 0 var(--s1); font: 600 var(--fs-xl)/1.15 var(--mono); letter-spacing: -.3px; display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; color: var(--strong); }
+  h1 small { color: var(--muted); font: 400 var(--fs-sm) var(--sans); letter-spacing: 0; }
+  h1 .prompt { color: var(--muted); }
+  .logo { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--accent); color: var(--accent-ink); font: 700 var(--fs-sm) var(--mono); }
+  h2 { margin: 0; font: 600 var(--fs-base) var(--mono); color: var(--strong); }
+  .ico { display: inline-block; width: 1.4em; color: var(--muted); }
+  .sub { color: var(--muted); font-size: var(--fs-sm); }
+  .lede { max-width: 72ch; }
+  .stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s2); }
+  @media (max-width: 1100px) { .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s2) var(--s3); }
+  .stat b { display: block; font: 600 var(--fs-lg)/1.3 var(--mono); font-variant-numeric: tabular-nums; color: var(--strong); }
+  .stat span { color: var(--muted); font-size: var(--fs-xs); }
+  .stat.good { border-color: var(--line2); }
+  .stat.alert { border: 2px dashed var(--danger); background: repeating-linear-gradient(45deg, var(--panel2) 0 8px, var(--stripe) 8px 16px); }
+  main { padding: var(--s5) max(24px, 4vw) var(--s6); display: grid; gap: var(--s4); max-width: 1500px; margin: 0 auto; }
+  .tourbar { display: flex; gap: var(--s3); flex-wrap: wrap; align-items: center; }
+  .row3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr); gap: var(--s4); }
+  .row2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: var(--s4); }
+  @media (max-width: 960px) { .row3, .row2 { grid-template-columns: minmax(0,1fr); } header, main { padding-inline: var(--s4); } .chatbody { height: 340px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); display: flex; flex-direction: column; }
+  .phead { padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; min-height: 64px; }
+  .pbody { padding: var(--s3) var(--s4); overflow: auto; flex: 1; }
   .chatbody { height: 440px; }
-  .avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 14px var(--mono); margin-right: 8px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
-  .bob .avatar { background: var(--accent); color: var(--accent-ink); }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 var(--fs-base) var(--mono); margin-right: var(--s2); background: transparent; color: var(--strong); border: 1px solid var(--line2); }
+  .bob .avatar { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .seg { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
-  .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 14px; min-height: 40px; border-radius: 999px; cursor: pointer; font: 500 12.5px var(--mono); }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 14px; min-height: 40px; border-radius: 999px; cursor: pointer; font: 500 var(--fs-sm) var(--mono); }
+  .seg button:hover { color: var(--text); }
   .seg button.on { background: var(--accent); color: var(--accent-ink); }
-  button.btn, select.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 44px; min-width: 44px; cursor: pointer; font: inherit; }
-  button.btn:hover { border-color: var(--accent); } button.btn:disabled { opacity: .5; cursor: default; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.btn, select.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line2); border-radius: var(--r-sm); padding: var(--s2) var(--s3); min-height: 44px; min-width: 44px; cursor: pointer; font: 500 var(--fs-base) var(--sans); transition: background .12s, border-color .12s; }
+  button.btn:hover:not(:disabled) { border-color: var(--text); }
+  button.btn:active:not(:disabled) { transform: translateY(1px); }
+  button.btn:disabled { opacity: .45; cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-  button.danger { border-color: var(--danger); color: var(--danger); }
-  button.danger.on { background: repeating-linear-gradient(45deg, var(--danger-soft) 0 6px, transparent 6px 12px); border: 2px dashed var(--danger); font-weight: 700; }
-  .compose { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
-  .compose input[type=text], .field { flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 16px; min-height: 44px; }
-  .compose input[type=text]:focus, .field:focus { outline: none; border-color: var(--accent); }
-  .bubble { margin: 8px 0; max-width: 92%; padding: 8px 11px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; }
-  .bubble.out { margin-left: auto; background: var(--out); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
-  .bubble.sel { outline: 2px solid var(--cipher); outline-offset: 1px; }
-  .bubble.failed { border: 2px dashed var(--danger); background: var(--danger-soft); }
+  button.primary:hover:not(:disabled) { background: var(--strong); border-color: var(--strong); }
+  button.danger { border-style: dashed; color: var(--text); }
+  button.danger.on { background: repeating-linear-gradient(45deg, var(--stripe) 0 6px, transparent 6px 12px); border: 2px dashed var(--danger); font-weight: 700; }
+  .compose { display: flex; gap: var(--s2); padding: var(--s3); border-top: 1px solid var(--line); }
+  .compose input[type=text], .field { flex: 1; background: var(--bg); border: 1px solid var(--line2); color: var(--text); border-radius: var(--r-sm); padding: var(--s2) var(--s3); font: inherit; font-size: var(--fs-md); min-height: 44px; }
+  .compose input[type=text]::placeholder { color: var(--muted); }
+  .compose input[type=text]:focus, .field:focus { outline: 2px solid var(--strong); outline-offset: 0; border-color: transparent; }
+  .bubble { margin: var(--s2) 0; max-width: 92%; padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--panel2); border: 1px solid var(--line); cursor: pointer; }
+  .bubble:hover { border-color: var(--line2); }
+  .bubble.out { margin-left: auto; background: var(--out); border-color: var(--line2); }
+  .bubble.sel { outline: 2px solid var(--strong); outline-offset: 1px; }
+  .bubble.failed { border: 2px dashed var(--danger); background: repeating-linear-gradient(45deg, var(--panel2) 0 8px, var(--stripe) 8px 16px); }
   .bubble .txt { white-space: pre-wrap; word-break: break-word; }
-  .bubble img { max-width: 100%; max-height: 140px; border-radius: 8px; display: block; margin-top: 4px; }
-  .meta { color: var(--muted); font-size: 11.5px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-family: var(--mono); }
-  .chip { display: inline-block; padding: 0 7px; border-radius: 999px; font: 500 11px var(--mono); border: 1px solid var(--line2); white-space: nowrap; color: var(--text); }
-  .chip.des { border-color: var(--accent); color: var(--accent); }
+  .bubble img { max-width: 100%; max-height: 140px; border-radius: var(--r-sm); display: block; margin-top: var(--s1); }
+  .meta { color: var(--muted); font-size: var(--fs-xs); margin-top: var(--s1); display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); align-items: center; font-family: var(--mono); }
+  .chip { display: inline-block; padding: 0 8px; border-radius: 999px; font: 500 var(--fs-xs)/1.7 var(--mono); border: 1px solid var(--line2); white-space: nowrap; color: var(--text); }
+  .chip.des { border-color: var(--text); }
   .chip.eg { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-  .chip.ok { border-color: var(--accent); color: var(--accent); }
+  .chip.ok { border-color: var(--text); color: var(--text); }
   .chip.bad { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); font-weight: 700; }
-  .chip.warn { border: 1px dashed var(--cipher); color: var(--cipher); font-weight: 700; }
-  .errtext { width: 100%; font-weight: 600; color: var(--danger); font-family: var(--sans); }
-  .hex { font-family: var(--mono); font-size: 11.5px; color: var(--cipher); word-break: break-all; }
-  #wire { font-family: var(--mono); background: color-mix(in srgb, var(--bg) 70%, var(--panel)); }
-  .frame { border-left: 3px solid var(--line2); padding: 6px 10px; margin: 6px 0; background: var(--panel); border-radius: 0 8px 8px 0; font-size: 12px; }
-  .frame.message, .frame.file { border-left-color: var(--cipher); }
+  .chip.warn { border: 1px dashed var(--text); color: var(--strong); font-weight: 700; }
+  .errtext { width: 100%; font-weight: 600; color: var(--strong); font-family: var(--sans); }
+  .errtext::before { content: "✗ "; }
+  .hex { font-family: var(--mono); font-size: var(--fs-xs); color: var(--cipher); word-break: break-all; letter-spacing: .02em; }
+  #wire { font-family: var(--mono); background: var(--bg); overflow-x: hidden; }
+  .frame { border-left: 3px solid var(--line2); padding: var(--s2) var(--s3); margin: var(--s2) 0; background: var(--panel); border-radius: 0 var(--r-sm) var(--r-sm) 0; font-size: var(--fs-xs); overflow-wrap: anywhere; }
+  .frame.message, .frame.file { border-left-color: var(--text); }
   .frame.tampered { border-left: 3px dashed var(--danger); background: repeating-linear-gradient(45deg, var(--panel) 0 8px, var(--stripe) 8px 16px); }
-  .frame .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
-  .frame { overflow-wrap: anywhere; }
+  .frame .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s1) var(--s2); }
   .frame .chip, .meta .chip.bad { white-space: normal; max-width: 100%; }
-  #wire { overflow-x: hidden; }
-  .frame .dir { color: var(--accent); }
+  .frame .dir { color: var(--strong); font-weight: 600; }
   .frame .sub { font-family: var(--sans); }
-  .empty { color: var(--muted); text-align: center; padding: 30px 10px; }
+  .empty { color: var(--muted); text-align: center; padding: var(--s6) var(--s3); max-width: 46ch; margin: 0 auto; }
+  .empty::before { content: "○"; display: block; font: 20px var(--mono); margin-bottom: var(--s2); color: var(--line2); }
   .steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
-  .steps li { counter-increment: s; position: relative; padding: 6px 0 6px 34px; border-bottom: 1px dashed var(--line); }
-  .steps li::before { content: counter(s); position: absolute; left: 0; top: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); display: grid; place-items: center; font: 600 12px var(--mono); }
-  .steps .val { font-family: var(--mono); font-size: 12px; color: var(--cipher); word-break: break-all; }
+  .steps li { counter-increment: s; position: relative; padding: var(--s2) 0 var(--s2) 36px; border-bottom: 1px dashed var(--line); }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: var(--s2); width: 24px; height: 24px; border-radius: 50%; color: var(--strong); border: 1px solid var(--line2); display: grid; place-items: center; font: 600 var(--fs-xs) var(--mono); }
+  .steps .val { font-family: var(--mono); font-size: var(--fs-xs); color: var(--cipher); word-break: break-all; }
   .scroll { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-  th, td { text-align: right; padding: 6px 8px; white-space: nowrap; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  th, td { text-align: right; padding: var(--s2); white-space: nowrap; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
   td { font-family: var(--mono); }
   th:first-child, td:first-child { text-align: left; }
   th { color: var(--muted); font-weight: 500; white-space: normal; vertical-align: bottom; }
-  td.win { color: var(--accent); font-weight: 600; }
-  .tests { display: flex; flex-wrap: wrap; gap: 5px; }
-  .tests .chip { font-size: 10.5px; }
-  .eve { margin-top: 10px; padding: 10px; border: 2px dashed var(--danger); background: var(--danger-soft); border-radius: 10px; }
-  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--danger); color: var(--danger-ink); font-weight: 600; padding: 8px 14px; border-radius: 8px; display: none; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 10px; }
-  .kpi { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
-  .kpi b { display: block; font: 600 20px var(--mono); color: var(--accent); }
-  .kpi span { color: var(--muted); font-size: 11.5px; }
-  .barrow { display: grid; grid-template-columns: 7em minmax(0,1fr) 6.5em; gap: 8px; align-items: center; margin: 5px 0; font: 12px var(--mono); }
-  .bar { height: 12px; border-radius: 6px; background: var(--accent); }
-  .bar.alt { background: var(--cipher); }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .controls label { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+  td.win { color: var(--strong); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  .tests { display: flex; flex-wrap: wrap; gap: 6px; }
+  .eve { margin-top: var(--s3); padding: var(--s3); border: 2px dashed var(--danger); background: var(--danger-soft); border-radius: var(--r-md); }
+  .toast { position: fixed; bottom: var(--s5); left: 50%; transform: translateX(-50%); background: var(--accent); color: var(--accent-ink); font-weight: 600; padding: var(--s2) var(--s4); border-radius: var(--r-sm); display: none; box-shadow: 0 8px 24px rgba(0,0,0,.35); max-width: calc(100vw - 32px); }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--s2); margin-bottom: var(--s3); }
+  .kpi { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s2) var(--s3); }
+  .kpi b { display: block; font: 600 var(--fs-lg) var(--mono); color: var(--strong); font-variant-numeric: tabular-nums; }
+  .kpi span { color: var(--muted); font-size: var(--fs-xs); }
+  .barrow { display: grid; grid-template-columns: 7.5em minmax(0,1fr) 6.5em; gap: var(--s2); align-items: center; margin: 6px 0; font: var(--fs-xs) var(--mono); }
+  .barrow > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { height: 10px; border-radius: 2px; background: var(--text); }
+  .bar.alt { background: repeating-linear-gradient(90deg, var(--muted) 0 3px, transparent 3px 5px); border: 1px solid var(--muted); }
+  .controls { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; }
+  .controls label { color: var(--muted); font-size: var(--fs-sm); display: flex; gap: var(--s2); align-items: center; }
   .controls .field { width: 6.5em; flex: none; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-  .replay-banner { border: 1px dashed var(--cipher); background: color-mix(in srgb, var(--cipher) 10%, var(--panel)); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; }
-  .replay-banner b { color: var(--cipher); font-family: var(--mono); }
-  a { color: var(--accent); }
-  pre.cmd { font: 13px/1.6 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; color: var(--text); margin: 0 0 10px; }
-  code { font-family: var(--mono); font-size: 12.5px; color: var(--cipher); }
+  .replay-banner { border: 1px dashed var(--line2); background: var(--panel); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: var(--fs-sm); line-height: 1.6; }
+  .replay-banner b { color: var(--strong); font-family: var(--mono); }
+  a { color: var(--strong); text-underline-offset: 3px; }
+  a:hover { text-decoration-thickness: 2px; }
+  pre.cmd { font: var(--fs-sm)/1.7 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s3) var(--s4); overflow-x: auto; color: var(--text); margin: 0 0 var(--s3); }
+  code { font-family: var(--mono); font-size: var(--fs-xs); color: var(--strong); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
   .compose input[disabled], .compose button[disabled] { opacity: .55; cursor: not-allowed; }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to the lab</a>
 <header>
+  <div class="head-top">
   <div>
     <h1><span class="logo">&gt;_</span><span><span class="prompt">$</span> secure-chat lab</span> <small>DES-CBC vs ElGamal-2048, recorded from a real client/server stack</small></h1>
-    <div class="sub">Two real clients talk through a real relay server. The middle column is a wire tap: every byte that crosses the network, exactly as an eavesdropper sees it.</div>
+    <div class="sub lede">Two real clients talk through a real relay server. The middle column is a wire tap: every byte that crosses the network, exactly as an eavesdropper sees it.</div>
   </div>
-  <div class="head-right">
-  <button class="btn" id="theme" title="Switch between dark and light">◑ Light mode</button>
-  <div class="stats">
+  <button class="btn" id="theme" aria-pressed="false" title="Switch between dark and light">◑ Light mode</button>
+  </div>
+  <div class="stats" role="status" aria-live="polite" aria-label="Session totals">
     <div class="stat"><b id="st-msgs">0</b><span>messages</span></div>
     <div class="stat"><b id="st-des">–</b><span>avg DES encrypt</span></div>
     <div class="stat"><b id="st-eg">–</b><span>avg ElGamal encrypt</span></div>
@@ -140,16 +164,16 @@
     <div class="stat"><b id="st-wire">0 B</b><span>bytes on wire</span></div>
     <div class="stat"><b id="st-plain">0</b><span>plaintext frames on wire</span></div>
   </div>
-  </div>
 </header>
-<main>
+<main id="main">
   <div class="replay-banner" role="note">
-    <b>◷ Recorded replay.</b> No server runs here: every frame, ciphertext, timing, load-test figure and
-    test result on this page was captured from a real run of the lab (<span id="rec-when"></span>) and is
-    played back as it happened. The ciphers are pure Python, so nothing is re-computed in your browser.
-    <a href="#live">Run it live ↓</a>
+    <b>◷ Recorded replay.</b> No server runs here: the guided demo, load tests, benchmark and test results
+    were captured from a real run of the lab (<span id="rec-when"></span>) and are played back as they happened.
+    <b>Type your own messages</b> on either side, as many as you like and with either cipher: they are
+    encrypted, relayed and decrypted right here in your browser by a JavaScript port of the lab's DES-CBC and
+    ElGamal code, which the test suite checks against the Python ciphers. <a href="#live">Run it live ↓</a>
   </div>
-  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  <div class="tourbar">
     <button class="btn primary" id="tour">▶︎ Run guided demo</button>
     <span class="sub" id="tour-status">Plays a short scripted conversation: both ciphers, a long message, an image, and a tampering attack.</span>
   </div>
@@ -157,25 +181,25 @@
   <div class="row3">
     <section class="panel alice" data-user="alice">
       <div class="phead"><div style="display:flex;align-items:center"><span class="avatar">A</span><div><h2>Alice</h2><div class="sub">client → server</div></div></div>
-        <div class="seg"><button data-alg="DES" class="on">DES</button><button data-alg="ElGamal">ElGamal</button></div></div>
-      <div class="pbody chatbody"></div>
-      <div class="compose"><input type="text" placeholder="Replay: use the guided demo (run live to type)" maxlength="20000" disabled>
-        <button class="btn primary send" disabled>Send</button><button class="btn img" title="Send an image" disabled>▣</button><input type="file" accept="image/*" hidden></div>
+        <div class="seg" role="group" aria-label="Alice's cipher"><button data-alg="DES" class="on" aria-pressed="true">DES</button><button data-alg="ElGamal" aria-pressed="false">ElGamal</button></div></div>
+      <div class="pbody chatbody" aria-live="polite" aria-label="Alice's conversation"><div class="empty">No messages yet. Type below or run the guided demo.</div></div>
+      <div class="compose"><input type="text" aria-label="Message from Alice to Bob" placeholder="Message to Bob… (encrypted in your browser)" maxlength="20000">
+        <button class="btn primary send">Send</button><button class="btn img" title="Send an image" aria-label="Send an image">▣</button><input type="file" accept="image/*" hidden></div>
     </section>
 
     <section class="panel">
       <div class="phead"><div><h2><span class="ico">⇄</span> The wire <span class="sub">· what Eve captures</span></h2>
         <div class="sub">Frames between clients and server (wire-tap proxy). Click a chat bubble to inspect it below.</div></div>
-        <button class="btn danger" id="tamper" title="Flip one bit of the next encrypted message in transit">↯ Tamper next message</button></div>
+        <button class="btn danger" id="tamper" aria-pressed="false" title="Flip one bit of the next encrypted message in transit">↯ Tamper next message</button></div>
       <div class="pbody chatbody" id="wire"><div class="empty">Waiting for traffic…</div></div>
     </section>
 
     <section class="panel bob" data-user="bob">
       <div class="phead"><div style="display:flex;align-items:center"><span class="avatar">B</span><div><h2>Bob</h2><div class="sub">client → server</div></div></div>
-        <div class="seg"><button data-alg="DES">DES</button><button data-alg="ElGamal" class="on">ElGamal</button></div></div>
-      <div class="pbody chatbody"></div>
-      <div class="compose"><input type="text" placeholder="Replay: use the guided demo (run live to type)" maxlength="20000" disabled>
-        <button class="btn primary send" disabled>Send</button><button class="btn img" title="Send an image" disabled>▣</button><input type="file" accept="image/*" hidden></div>
+        <div class="seg" role="group" aria-label="Bob's cipher"><button data-alg="DES" aria-pressed="false">DES</button><button data-alg="ElGamal" class="on" aria-pressed="true">ElGamal</button></div></div>
+      <div class="pbody chatbody" aria-live="polite" aria-label="Bob's conversation"><div class="empty">No messages yet. Type below or run the guided demo.</div></div>
+      <div class="compose"><input type="text" aria-label="Message from Bob to Alice" placeholder="Message to Alice… (encrypted in your browser)" maxlength="20000">
+        <button class="btn primary send">Send</button><button class="btn img" title="Send an image" aria-label="Send an image">▣</button><input type="file" accept="image/*" hidden></div>
     </section>
   </div>
 
@@ -229,21 +253,31 @@ python -m demo.lab                # opens http://127.0.0.1:8765</pre>
     </div>
   </section>
 </main>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="alert"></div>
 
 <script src="recording.js"></script>
+<script src="chatcrypto.js"></script>
 <script>
 // Replay shim: answers the lab page's /api/* calls from window.RECORDING (a real recorded run).
-// Nothing is computed here; requests that were not recorded get a clear error instead of fake data.
+// The guided demo's messages replay exactly as recorded. Messages a visitor types (or images they
+// pick) are encrypted, relayed and decrypted live in the browser by chatcrypto.js, a port of the
+// lab's DES-CBC and ElGamal code that the test suite checks against the Python ciphers both ways.
 (function () {
   const R = window.RECORDING;
   const realFetch = window.fetch.bind(window);
   const wait = t => new Promise(r => setTimeout(r, t));
   const used = new Set();
-  let released = R.initial_seq, sendsDone = 0, tamper = false, loadRuns = 0, testsStarted = 0;
+  let sendsDone = 0, tamper = false, loadRuns = 0, testsStarted = 0;
   const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
   const fixUrls = obj => JSON.parse(JSON.stringify(obj), (k, v) => (typeof v === "string" && R.files[v]) ? R.files[v] : v);
-  window.REPLAY = { reset() { used.clear(); released = R.initial_seq; sendsDone = 0; tamper = false; } };
+  // One event stream for both kinds of message, renumbered so the page's ?since= polling sees
+  // every event, whatever order recorded and typed messages arrive in.
+  const stream = []; let vseq = 0;
+  const publish = evs => evs.forEach(e => stream.push({ ...e, seq: ++vseq, t: e.t || Date.now() / 1000 }));
+  publish(R.events.filter(e => e.seq <= R.initial_seq));
+  const engine = window.ChatCrypto.createEngine();
+  const typed = { messages: 0, files: 0, by_algorithm: {} };
+  window.REPLAY = { reset() { used.clear(); sendsDone = 0; tamper = false; }, tourPlayed: () => used.size > 0 };
   window.fetch = async (url, opt = {}) => {
     const u = new URL(url, location.href);
     if (!u.pathname.includes("/api/")) return realFetch(url, opt);
@@ -252,21 +286,40 @@ python -m demo.lab                # opens http://127.0.0.1:8765</pre>
     switch (path) {
       case "/api/events": {
         const since = +u.searchParams.get("since") || 0;
-        return reply({ events: fixUrls(R.events.filter(e => e.seq > since && e.seq <= released)) });
+        return reply({ events: fixUrls(stream.filter(e => e.seq > since)) });
       }
       case "/api/send": {
-        const i = R.sends.findIndex((s, k) => !used.has(k) && s.from === body.from &&
-          (body.image ? s.image : s.text === body.text));
-        if (i < 0) return reply({ error: "this is a recorded replay, so only the guided demo's messages exist. Run the lab live to send your own." }, 400);
-        used.add(i);
-        const s = R.sends[i];
-        await wait(Math.min(1500, Math.max(150, s.response.e2e_ms || 300)));
-        released = Math.max(released, s.release_seq); sendsDone = Math.max(sendsDone, i + 1); tamper = false;
-        return reply(fixUrls(s.response));
+        const i = body.image ? -1 : R.sends.findIndex((s, k) => !used.has(k) && s.from === body.from && !s.image &&
+          s.text === body.text && s.algorithm === body.algorithm && !!s.response.tampered === tamper);
+        if (i >= 0) {  // a guided-demo message: replay the recorded run
+          used.add(i);
+          const s = R.sends[i], after = i ? R.sends[i - 1].release_seq : R.initial_seq;
+          await wait(Math.min(1500, Math.max(150, s.response.e2e_ms || 300)));
+          publish(R.events.filter(e => e.seq > after && e.seq <= s.release_seq && e.kind !== "chat"));
+          sendsDone = Math.max(sendsDone, i + 1); tamper = false;
+          return reply(fixUrls(s.response));
+        }
+        if (body.image && R.sends.some((s, k) => s.image && !used.has(k)) && /^lab-sample/.test(body.filename || "")) {
+          const k = R.sends.findIndex((s, j) => s.image && !used.has(j));  // the tour's sample image
+          used.add(k); const s = R.sends[k], after = k ? R.sends[k - 1].release_seq : R.initial_seq;
+          await wait(Math.min(1500, Math.max(150, s.response.e2e_ms || 300)));
+          publish(R.events.filter(e => e.seq > after && e.seq <= s.release_seq && e.kind !== "chat"));
+          sendsDone = Math.max(sendsDone, k + 1); tamper = false;
+          return reply(fixUrls(s.response));
+        }
+        try {  // anything else is the visitor's own message: encrypt, relay and decrypt it here
+          const r = await engine.send(body, tamper);
+          tamper = false;
+          publish(r.events.filter(e => e.kind !== "chat"));
+          if (r.message.kind === "image") typed.files++; else typed.messages++;
+          typed.by_algorithm[r.message.algorithm] = (typed.by_algorithm[r.message.algorithm] || 0) + 1;
+          return reply(r.message);
+        } catch (e) { return reply({ error: e.message }, 400); }
       }
       case "/api/tamper": tamper = !!body.on; return reply({ tamper_next: tamper });
       case "/api/eve":
-        return R.eve[body.id] ? reply(R.eve[body.id]) : reply({ error: "pick a text message" }, 400);
+        if (R.eve[body.id]) return reply(R.eve[body.id]);
+        try { return reply(engine.eve(body.id)); } catch (e) { return reply({ error: e.message }, 400); }
       case "/api/benchmark": await wait(900); return reply(R.benchmark);
       case "/api/loadtest": {
         const same = R.loadtests.filter(x => x.algorithm === body.algorithm);
@@ -278,8 +331,10 @@ python -m demo.lab                # opens http://127.0.0.1:8765</pre>
       }
       case "/api/stats": {
         if (loadRuns) return reply(R.final_stats);
-        const snap = R.stats.filter(x => x.after_send <= sendsDone).pop();
-        return reply(snap.stats);
+        const st = JSON.parse(JSON.stringify(R.stats.filter(x => x.after_send <= sendsDone).pop().stats));
+        st.messages += typed.messages; st.files += typed.files;  // plus what was typed on this page
+        for (const [k, v] of Object.entries(typed.by_algorithm)) st.by_algorithm[k] = (st.by_algorithm[k] || 0) + v;
+        return reply(st);
       }
       case "/api/tests":
         if (body !== undefined) { testsStarted = Date.now(); return reply({ state: "running" }); }
@@ -319,7 +374,7 @@ document.querySelectorAll("section[data-user]").forEach(panel => {
   const user = panel.dataset.user;
   panel.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
     state.alg[user] = b.dataset.alg;
-    panel.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x === b));
+    panel.querySelectorAll(".seg button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
   });
   const input = $("input[type=text]", panel), file = $("input[type=file]", panel);
   const go = async () => { const t = input.value.trim(); if (!t) return; input.value = ""; await send(user, { text: t }); };
@@ -345,7 +400,7 @@ function addMessage(m) {
   if (state.msgs.some(x => x.id === m.id)) return;
   state.msgs.push(m);
   for (const who of ["alice", "bob"]) {
-    const body = $(`section[data-user=${who}] .chatbody`);
+    const body = $(`section[data-user=${who}] .chatbody`); $(".empty", body)?.remove();
     const mine = m.from === who;
     const ok = m.status === "delivered" && m.intact !== false;
     const algChip = h("span", { class: `chip ${m.algorithm === "DES" ? "des" : "eg"}` }, m.algorithm);
@@ -447,7 +502,7 @@ $("#tamper").onclick = async () => {
   const r = await api("/api/tamper", { on });
   setTamper(r.tamper_next);
 };
-function setTamper(on) { $("#tamper").classList.toggle("on", on); $("#tamper").textContent = on ? "↯ ARMED: next message will be tampered" : "↯ Tamper next message"; }
+function setTamper(on) { $("#tamper").classList.toggle("on", on); $("#tamper").setAttribute("aria-pressed", on); $("#tamper").textContent = on ? "↯ ARMED: next message will be tampered" : "↯ Tamper next message"; }
 
 async function poll() {
   try {
@@ -561,7 +616,7 @@ $("#tests-btn").onclick = async () => {
 // ---------- guided tour
 const sleep = t => new Promise(r => setTimeout(r, t));
 $("#tour").onclick = async () => {
-  if (state.msgs.length) { location.reload(); return; }
+  if (REPLAY.tourPlayed()) { location.reload(); return; }
   const btn = $("#tour"), st = $("#tour-status"); btn.disabled = true;
   const say = t => st.textContent = t;
   try {
@@ -586,9 +641,9 @@ $("#tour").onclick = async () => {
 };
 function sampleImage() {
   const c = document.createElement("canvas"); c.width = 320; c.height = 160; const g = c.getContext("2d");
-  const grad = g.createLinearGradient(0, 0, 320, 160); grad.addColorStop(0, "#0e7490"); grad.addColorStop(1, "#22d3ee");
-  g.fillStyle = grad; g.fillRect(0, 0, 320, 160); g.fillStyle = "#fbbf24"; g.fillRect(0, 140, 320, 20);
-  g.fillStyle = "#062a31"; g.font = "bold 24px Consolas, monospace";
+  const grad = g.createLinearGradient(0, 0, 320, 160); grad.addColorStop(0, "#1b1b1e"); grad.addColorStop(1, "#6b6b72");
+  g.fillStyle = grad; g.fillRect(0, 0, 320, 160); g.fillStyle = "#ededef"; g.fillRect(0, 140, 320, 20);
+  g.fillStyle = "#ffffff"; g.font = "bold 24px Consolas, monospace";
   g.fillText(">_ encrypted image", 22, 72); g.font = "16px Consolas, monospace"; g.fillText(new Date().toLocaleTimeString(), 22, 104);
   return Promise.resolve(c.toDataURL("image/png").split(",")[1]);
 }
@@ -596,7 +651,7 @@ function sampleImage() {
 // ---------- theme (dark / light)
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
-  $("#theme").textContent = t === "dark" ? "◑ Light mode" : "◐ Dark mode";
+  $("#theme").textContent = t === "dark" ? "◑ Light mode" : "◐ Dark mode"; $("#theme").setAttribute("aria-pressed", t === "light");
   try { localStorage.setItem("lab-theme", t); } catch { /* private mode */ }
 }
 $("#theme").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
