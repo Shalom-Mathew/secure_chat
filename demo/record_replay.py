@@ -59,6 +59,8 @@ def sample_image():
 
 
 def main():
+    # The suite's recording-integrity test would check the old file while this run rewrites it.
+    os.environ["SECURE_CHAT_RECORDING"] = "1"
     lab = Lab()
     lab.start()
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(lab))

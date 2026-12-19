@@ -96,6 +96,7 @@
   .chip.eg { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
   .chip.ok { border-color: var(--text); color: var(--text); }
   .chip.bad { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); font-weight: 700; }
+  .chip.skip { border-style: dashed; color: var(--muted); }
   .chip.warn { border: 1px dashed var(--text); color: var(--strong); font-weight: 700; }
   .errtext { width: 100%; font-weight: 600; color: var(--strong); font-family: var(--sans); }
   .errtext::before { content: "✗ "; }
@@ -602,12 +603,13 @@ $("#tests-btn").onclick = async () => {
     }
     btn.disabled = false; btn.textContent = "Run again";
     const passed = r.results.filter(x => x.result === "ok").length;
+    const skipped = r.results.filter(x => x.result === "skipped").length;
     const groups = {};
     r.results.forEach(x => (groups[x.module] ||= []).push(x));
     $("#tests").replaceChildren(
-      h("div", { style: "margin-bottom:8px" }, h("span", { class: `chip ${r.ok ? "ok" : "bad"}`, style: "font-size:13px" }, r.ok ? "PASSED" : "FAILED"), ` ${passed}/${r.ran} tests in ${r.seconds.toFixed(1)} s`),
+      h("div", { style: "margin-bottom:8px" }, h("span", { class: `chip ${r.ok ? "ok" : "bad"}`, style: "font-size:13px" }, r.ok ? "PASSED" : "FAILED"), ` ${passed}/${r.ran} passed${skipped ? `, ${skipped} skipped` : ""} in ${r.seconds.toFixed(1)} s`),
       ...Object.entries(groups).map(([mod, list]) => h("div", { style: "margin:6px 0" }, h("div", { class: "sub" }, `${mod} (${list.length})`),
-        h("div", { class: "tests" }, list.map(x => h("span", { class: `chip ${x.result === "ok" ? "ok" : "bad"}`, title: `${x.case}.${x.test}: ${x.result}` }, x.test.replace(/^test_/, "")))))),
+        h("div", { class: "tests" }, list.map(x => h("span", { class: `chip ${x.result === "ok" ? "ok" : x.result === "skipped" ? "skip" : "bad"}`, title: `${x.case}.${x.test}: ${x.result}` }, (x.result === "skipped" ? "– " : x.result === "ok" ? "" : "✗ ") + x.test.replace(/^test_/, "")))))),
       ...(r.tail ? [h("pre", { class: "hex" }, r.tail)] : []));
   };
   tick();

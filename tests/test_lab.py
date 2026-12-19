@@ -179,6 +179,8 @@ class ReplayPageTests(unittest.TestCase):
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "recording.js")
         if not os.path.exists(path):
             self.skipTest("no recording yet (python -m demo.record_replay)")
+        if os.environ.get("SECURE_CHAT_RECORDING"):
+            self.skipTest("the recording is being rewritten by this very run")
         with open(path, encoding="utf-8") as f:
             text = f.read()
         rec = json.loads(text[text.index("{"):text.rindex(";")])
