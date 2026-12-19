@@ -4,6 +4,7 @@ import contextlib
 import io
 import queue
 import threading
+import time
 import unittest
 
 from client.client import ChatClient
@@ -133,6 +134,42 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(bob.inbox.get(timeout=5), ("alice", "private text"))
         self.assertNotIn("private text", self.log.getvalue())
 
+
+    def test_server_stats_count_traffic_without_content(self):
+        alice = self.connect("alice", "DES")
+        bob = self.connect("bob", "ElGamal")
+        self.assertTrue(alice.wait_for_peer("bob") and bob.wait_for_peer("alice"))
+        alice.send_message("bob", "secret one")
+        bob.send_message("alice", "secret two")
+        alice.send_message("nobody", "lost")
+        bob.inbox.get(timeout=5)
+        alice.inbox.get(timeout=5)
+        alice.errors.get(timeout=5)
+        with self.assertRaises(ConnectionError):
+            make_client(self.server, "alice", "DES")
+        st = self.server.stats()
+        self.assertEqual(st["online"], ["alice", "bob"])
+        self.assertEqual((st["messages"], st["files"]), (3, 0))
+        self.assertEqual(st["by_algorithm"], {"DES": 2, "ElGamal": 1})
+        self.assertEqual(st["undeliverable"], 1)
+        self.assertEqual(st["connections"], 2)
+        self.assertEqual(st["peak_online"], 2)
+        self.assertEqual(st["rejected_registrations"], 1)
+        self.assertNotIn("secret", repr(st))
+
+    def test_serve_forever_returns_when_stopped(self):
+        # Regression: serve_forever used Event().wait(), which never returned and could not be
+        # interrupted by Ctrl+C on Windows.
+        server = ChatServer("127.0.0.1", 0)
+        runner = threading.Thread(target=server.serve_forever, daemon=True)
+        runner.start()
+        deadline = time.time() + 5
+        while not server._running and time.time() < deadline:
+            time.sleep(0.01)
+        server.stop()
+        runner.join(3)
+        self.assertFalse(runner.is_alive())
+        self.assertIn("Relayed 0 messages", self.log.getvalue())
 
 if __name__ == "__main__":
     unittest.main()

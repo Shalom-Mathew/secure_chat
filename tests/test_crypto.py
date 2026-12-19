@@ -95,5 +95,65 @@ class ElGamalTests(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 2.0)
 
 
+class FixedBaseTableTests(unittest.TestCase):
+    """The precomputed-table exponentiation must match pow() exactly."""
+
+    def test_table_pow_matches_pow(self):
+        from Crypto.Random import random
+        P, G, Q = elgamal_crypto.P, elgamal_crypto.G, elgamal_crypto.Q
+        y = ElGamalCipher().y
+        rows_g = elgamal_crypto.build_table(G, elgamal_crypto.G_WINDOW)
+        rows_y = elgamal_crypto.build_table(y, elgamal_crypto.PEER_WINDOW)
+        rng = random.StrongRandom()
+        exponents = [0, 1, 2, 63, 64, 65, Q - 1, Q, P - 2] + [rng.randint(1, Q - 1) for _ in range(20)]
+        for k in exponents:
+            self.assertEqual(elgamal_crypto.table_pow(rows_g, k, elgamal_crypto.G_WINDOW), pow(G, k, P), k)
+            self.assertEqual(elgamal_crypto.table_pow(rows_y, k, elgamal_crypto.PEER_WINDOW), pow(y, k, P), k)
+
+    def test_out_of_range_exponent_rejected(self):
+        rows = elgamal_crypto.build_table(elgamal_crypto.G, 8)
+        with self.assertRaises(ValueError):
+            elgamal_crypto.table_pow(rows, -1, 8)
+        with self.assertRaises(ValueError):
+            elgamal_crypto.table_pow(rows, 1 << (len(rows) * 8), 8)
+
+    def test_table_and_plain_modes_interoperate(self):
+        alice, bob = ElGamalCipher(), ElGamalCipher()
+        original = elgamal_crypto.FIXED_BASE_TABLES
+        try:
+            for mode in (True, False):
+                elgamal_crypto.FIXED_BASE_TABLES = mode
+                blocks = alice.encrypt("interop ✓ " * 60, bob.public_key)
+                elgamal_crypto.FIXED_BASE_TABLES = not mode
+                self.assertEqual(bob.decrypt(blocks), "interop ✓ " * 60)
+        finally:
+            elgamal_crypto.FIXED_BASE_TABLES = original
+
+    def test_peer_table_cache_is_bounded(self):
+        for _ in range(elgamal_crypto.PEER_CACHE_SIZE + 3):
+            elgamal_crypto.peer_pow(ElGamalCipher().y, 5)
+        self.assertLessEqual(len(elgamal_crypto._peer_tables), elgamal_crypto.PEER_CACHE_SIZE)
+
+    def test_tables_make_encryption_faster(self):
+        import time
+        cipher = ElGamalCipher()
+        text = "s" * (elgamal_crypto.CHUNK_SIZE * 6)
+        elgamal_crypto.warm_up(cipher.public_key)
+        original = elgamal_crypto.FIXED_BASE_TABLES
+        timings = {}
+        try:
+            for mode in (False, True):
+                elgamal_crypto.FIXED_BASE_TABLES = mode
+                best = float("inf")
+                for _ in range(3):
+                    start = time.perf_counter()
+                    cipher.encrypt(text)
+                    best = min(best, time.perf_counter() - start)
+                timings[mode] = best
+        finally:
+            elgamal_crypto.FIXED_BASE_TABLES = original
+        self.assertLess(timings[True], timings[False] / 1.5, timings)  # measured ~4x; 1.5x leaves room for noise
+
+
 if __name__ == "__main__":
     unittest.main()

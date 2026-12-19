@@ -16,7 +16,7 @@ A small client/server chat application that encrypts messages and images with **
 - **Modern dark GUI** — rounded chat bubbles, live **DES / ElGamal switch**, recipient picker fed by the live peer list, a **Ciphertext** toggle that shows what actually travelled over the wire under each message, image **Attach** with an inline preview, status hints ("Encrypted with Bob's public key"), and inline form errors.
 - **Live peer directory** — the server announces who is online and their public keys.
 - **Robust transport** — newline-delimited JSON framing (no merged/split messages), 16 MB per-message cap, duplicate-name and empty-name rejection, clean disconnect handling.
-- **Test suite** — 48 tests (about 8 seconds), including end-to-end runs against a real server and two real GUI windows for each algorithm.
+- **Test suite** — 66 tests (about 22 seconds), including end-to-end runs against a real server and two real GUI windows for each algorithm.
 
 ## Project layout
 
@@ -123,10 +123,42 @@ alice.send_message("bob", "hello")
 alice.send_image("bob", "photo.png")
 ```
 
+## Browser demo: Secure Chat Lab
+
+```bash
+python -m demo.lab            # opens http://127.0.0.1:8765
+```
+
+One command starts the real server, a wire-tap proxy and two real clients (Alice and Bob), then serves a page with three columns: Alice, **the wire** (every frame crossing the network, as an eavesdropper sees it) and Bob. It adds:
+
+- **Per-message timings**: encrypt, decrypt and end-to-end latency, and plaintext vs ciphertext size.
+- **Message inspector**: every step from plaintext to ciphertext and back (UTF-8 bytes, padding and IV for DES-CBC; chunks, `c1 = g^k`, `c2 = m·y^k` for ElGamal).
+- **Tamper next message**: the proxy flips one bit in transit. ElGamal and images (SHA-256) are rejected; DES-CBC shows why a cipher without a MAC gives no integrity.
+- **Eve attacks**: try to decrypt a captured ciphertext with a random key, the public demo DES key, or her own ElGamal key.
+- **Benchmark**: DES vs ElGamal speed and ciphertext expansion at 32 B to 4 KB, measured on your machine, including ElGamal with and without the precomputed tables (see Performance).
+- **Throughput load test**: two extra clients push hundreds of messages through the real server; shows messages/s and median / 95th-percentile latency per cipher.
+- **Server stats**: live counters kept by the relay server (messages per cipher, images, peak online, undeliverable), never message content.
+- **Test suite runner**: runs the unittest suite from the page and shows each result.
+- **Guided demo** button that plays the whole story in about 10 seconds.
+- **Terminal-lab look**: charcoal with cyan (secure / you), amber (ciphertext bytes) and coral (attacks, failures), IBM Plex Mono for the wire; dark by default with a light mode. Status is never colour-only (✓ ✗ ⚠ symbols and dashed borders), text contrast is at least 4.5:1 in both themes, and controls are keyboard-usable.
+
+It uses only the standard library plus this repo's code, binds to 127.0.0.1 only, and the clients never send plaintext to the server.
+
+## Performance
+
+ElGamal encryption needs `g^k` and `y^k` for every 254-byte block. Both bases are fixed (`g` for everyone, `y` per recipient), so `crypto/elgamal_crypto.py` precomputes windowed tables of their powers once (window 6 for `g`, about 5.6 MB, built at start-up in about 0.3 s; window 4 per recipient, about 2 MB, last 8 recipients cached). Each exponentiation then costs a few hundred multiplications instead of about 2,000 squarings.
+
+| 4 KB message (17 blocks), this laptop | plain `pow` | with tables |
+|---|---|---|
+| ElGamal encrypt | 816–1,022 ms | 216–252 ms (about 4× faster) |
+| ElGamal decrypt | unchanged (c1 differs for every block, so no table applies) | |
+
+Set `elgamal_crypto.FIXED_BASE_TABLES = False` to compare. Through the real server, the lab's load test measured about 5,300 DES messages/s and about 32 ElGamal messages/s (128-byte messages).
+
 ## Testing
 
 ```bash
-python -m unittest discover -s tests -t . -v
+python -m unittest discover -s tests -t . -v   # 66 tests, about 22 s
 ```
 
 GUI tests open real windows and are skipped automatically on machines without a display. The suite covers cipher round-trips (Unicode, empty and long inputs, wrong-key behaviour), message framing under load, mixed algorithms, error paths (duplicate names, offline recipients), encrypted image transfer with tamper, traversal and overwrite checks, and full GUI flows (text both ways, image with preview, live algorithm switching, input overflow, inline errors) for both DES and ElGamal. It runs in a few seconds because ElGamal keys use a shared precomputed group.

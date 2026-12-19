@@ -7,6 +7,7 @@ import contextlib
 import io
 import os
 import tempfile
+import threading
 import time
 import tkinter as tk
 import unittest
@@ -30,6 +31,7 @@ class GuiTests(unittest.TestCase):
     def setUp(self):
         self._log = contextlib.redirect_stdout(io.StringIO())
         self._log.__enter__()
+        self._threads_before = set(threading.enumerate())
         self.server = ChatServer("127.0.0.1", 0)
         self.server.start()
         self.root = tk.Tk()
@@ -41,6 +43,13 @@ class GuiTests(unittest.TestCase):
         for gui in (self.alice, self.bob):
             gui.shutdown()
         self.server.stop()
+        # Wait for the client/server threads started by this test. They hold the last references
+        # to the GUI's Tk objects; if one ended later, Tk would be freed from that thread and
+        # crash the interpreter ("Tcl_AsyncDelete: async handler deleted by the wrong thread").
+        end = time.time() + 3
+        for t in set(threading.enumerate()) - self._threads_before:
+            if t is not threading.current_thread():
+                t.join(max(0.0, end - time.time()))
         self.root.destroy()
         self.tmp.cleanup()
         self._log.__exit__(None, None, None)
