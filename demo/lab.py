@@ -496,6 +496,10 @@ class Lab:
 
 
 # --------------------------------------------------------------------------- HTTP
+# LAB_PUBLIC=1 (hosted demo): no in-page test runner or load test, smaller uploads.
+PUBLIC = os.environ.get("LAB_PUBLIC") == "1"
+
+
 def make_handler(lab):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -554,6 +558,10 @@ def make_handler(lab):
             except ValueError:
                 return self._json({"error": "invalid JSON"}, 400)
             path = urlparse(self.path).path
+            if PUBLIC and path in ("/api/tests", "/api/loadtest"):
+                return self._json({"error": "disabled on the public demo; run it locally to try this"}, 403)
+            if PUBLIC and length > 1024 * 1024:
+                return self._json({"error": "images up to 1 MB on the public demo"}, 413)
             try:
                 if path == "/api/send":
                     image = None
@@ -583,13 +591,15 @@ def make_handler(lab):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Secure Chat Lab (browser demo)")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--host", default=os.environ.get("LAB_HOST", "127.0.0.1"),
+                        help="address to bind; use 0.0.0.0 only for a hosted demo")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8765)))
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args(argv)
     lab = Lab()
     lab.start()
-    httpd = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(lab))
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    httpd = ThreadingHTTPServer((args.host, args.port), make_handler(lab))
+    url = f"http://{args.host}:{httpd.server_address[1]}/"
     print(f"Secure Chat Lab running at {url}  (chat server :{lab.server.port}, wire tap :{lab.tap_port})")
     print("Press Ctrl+C to stop.", flush=True)
     if not args.no_browser:

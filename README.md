@@ -2,6 +2,8 @@
 
 A small client/server chat application that encrypts messages and images with **DES** or **ElGamal**, built for a cryptography course. A Tkinter GUI talks to a threaded relay server over plain TCP sockets.
 
+**Live lab:** RENDER_URL · **Recorded replay (no server):** PAGES_URL
+
 > **Educational project.** DES is obsolete, the demo DES key is public, and the server can log plaintext by design (see [Security notes](#security-notes)). Do not use this to protect real secrets.
 
 ## Features
@@ -142,7 +144,12 @@ One command starts the real server, a wire-tap proxy and two real clients (Alice
 - **Guided demo** button that plays the whole story in about 10 seconds.
 - **Terminal-lab look**: charcoal with cyan (secure / you), amber (ciphertext bytes) and coral (attacks, failures), IBM Plex Mono for the wire; dark by default with a light mode. Status is never colour-only (✓ ✗ ⚠ symbols and dashed borders), text contrast is at least 4.5:1 in both themes, and controls are keyboard-usable.
 
-It uses only the standard library plus this repo's code, binds to 127.0.0.1 only, and the clients never send plaintext to the server.
+It uses only the standard library plus this repo's code, binds to 127.0.0.1 by default, and the clients never send plaintext to the server.
+
+### Hosted versions
+
+- **Live lab on Render:** `render.yaml` runs `python -m demo.lab` on a free web service with `LAB_HOST=0.0.0.0` and `LAB_PUBLIC=1`. Public mode turns off the in-page test runner and the load test and limits uploads to 1 MB. All visitors share the same Alice and Bob, so others may see your messages.
+- **Static replay on Cloudflare Pages:** `docs/` replays one recorded session with real outputs and needs no server. `wrangler.toml` points Pages at it.
 
 ## Performance
 
@@ -185,4 +192,4 @@ This project demonstrates the algorithms; it is intentionally not a hardened sys
 
 ## License
 
-No license has been specified yet; add one before reusing this code.
+MIT, see [LICENSE](LICENSE).

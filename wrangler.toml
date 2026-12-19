@@ -1,0 +1,4 @@
+# Cloudflare Pages: serves the static replay demo in docs/ (no build step, no secrets).
+name = "secure-chat-lab"
+pages_build_output_dir = "docs"
+compatibility_date = "2026-12-01"

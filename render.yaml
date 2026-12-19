@@ -1,0 +1,18 @@
+# Render Blueprint: Secure Chat Lab live demo (python -m demo.lab).
+# Only pycryptodome and Pillow are needed; the Tk desktop client is not used here.
+# LAB_PUBLIC=1 turns off the in-page test runner and load test and caps uploads at 1 MB.
+services:
+  - type: web
+    name: secure-chat-lab
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m demo.lab --no-browser
+    healthCheckPath: /api/info
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: LAB_HOST
+        value: 0.0.0.0
+      - key: LAB_PUBLIC
+        value: "1"
