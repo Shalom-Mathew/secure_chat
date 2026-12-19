@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secure chat lab (recorded replay)</title>
+<meta name="claude:search" content="A browser lab for a DES and ElGamal encrypted chat app. A recorded replay of a real session: two real clients talked through a real relay server while the page shows every network frame, per-message encryption timings, tampering and eavesdropper attacks, a cipher benchmark, a throughput load test and the project test suite. Terminal-style dark charcoal design with cyan and amber accents and a light mode.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Identity: a terminal-style crypto lab. Charcoal ground, cyan = secure/you, amber = ciphertext
+     bytes, coral = attacks and failures. Status is never colour-only: symbols and borders too. */
+  :root, [data-theme="dark"] {
+    --bg: #121519; --panel: #1a1e24; --panel2: #222832; --line: #2d3440; --line2: #46505f;
+    --text: #e6ebf1; --muted: #93a0b0; --strong: #ffffff;
+    --accent: #22d3ee; --accent-ink: #062a31; --accent-soft: rgba(34, 211, 238, .12);
+    --cipher: #fbbf24; --danger: #fb7185; --danger-soft: rgba(251, 113, 133, .12);
+    --out: #1d2f36; --stripe: rgba(251, 113, 133, .10); --danger-ink: #2a0710; color-scheme: dark;
+  }
+  [data-theme="light"] {
+    --bg: #f3f5f7; --panel: #ffffff; --panel2: #eef1f4; --line: #d6dce3; --line2: #a9b3bf;
+    --text: #12161c; --muted: #5a6573; --strong: #000000;
+    --accent: #0e7490; --accent-ink: #ffffff; --accent-soft: rgba(14, 116, 144, .10);
+    --cipher: #a35a00; --danger: #be123c; --danger-soft: rgba(190, 18, 60, .08);
+    --out: #e3f2f6; --stripe: rgba(190, 18, 60, .07); --danger-ink: #ffffff; color-scheme: light;
+  }
+  :root { --mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", Consolas, monospace; --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); overflow-x: clip; }
+  header { padding: 20px max(24px, 4vw) 12px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); background: var(--panel); }
+  h1 { margin: 0; font: 600 24px/1.1 var(--mono); letter-spacing: -.2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h1 small { color: var(--muted); font: 400 13px var(--sans); }
+  h1 .prompt { color: var(--accent); }
+  .logo { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font: 700 13px var(--mono); }
+  h2 { margin: 0; font: 600 14px var(--mono); }
+  .ico { display: inline-block; width: 1.3em; color: var(--accent); }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .head-right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .stats { display: flex; gap: 8px; flex-wrap: wrap; }
+  .stat { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; min-width: 100px; }
+  .stat b { display: block; font: 600 17px var(--mono); font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 11.5px; }
+  .stat.good b { color: var(--accent); }
+  .stat.alert { border: 2px dashed var(--danger); } .stat.alert b { color: var(--danger); }
+  main { padding: 16px max(24px, 4vw) 28px; display: grid; gap: 16px; max-width: 1500px; margin: 0 auto; }
+  .row3 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr); gap: 16px; }
+  .row2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; }
+  @media (max-width: 900px) { .row3, .row2 { grid-template-columns: minmax(0,1fr); } header { padding-inline: 16px; } main { padding-inline: 16px; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; display: flex; flex-direction: column; }
+  .phead { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .pbody { padding: 12px 14px; overflow: auto; flex: 1; }
+  .chatbody { height: 440px; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 14px var(--mono); margin-right: 8px; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+  .bob .avatar { background: var(--accent); color: var(--accent-ink); }
+  .seg { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 14px; min-height: 40px; border-radius: 999px; cursor: pointer; font: 500 12.5px var(--mono); }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); }
+  button.btn, select.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 44px; min-width: 44px; cursor: pointer; font: inherit; }
+  button.btn:hover { border-color: var(--accent); } button.btn:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.danger { border-color: var(--danger); color: var(--danger); }
+  button.danger.on { background: repeating-linear-gradient(45deg, var(--danger-soft) 0 6px, transparent 6px 12px); border: 2px dashed var(--danger); font-weight: 700; }
+  .compose { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .compose input[type=text], .field { flex: 1; background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 16px; min-height: 44px; }
+  .compose input[type=text]:focus, .field:focus { outline: none; border-color: var(--accent); }
+  .bubble { margin: 8px 0; max-width: 92%; padding: 8px 11px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); cursor: pointer; }
+  .bubble.out { margin-left: auto; background: var(--out); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+  .bubble.sel { outline: 2px solid var(--cipher); outline-offset: 1px; }
+  .bubble.failed { border: 2px dashed var(--danger); background: var(--danger-soft); }
+  .bubble .txt { white-space: pre-wrap; word-break: break-word; }
+  .bubble img { max-width: 100%; max-height: 140px; border-radius: 8px; display: block; margin-top: 4px; }
+  .meta { color: var(--muted); font-size: 11.5px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-family: var(--mono); }
+  .chip { display: inline-block; padding: 0 7px; border-radius: 999px; font: 500 11px var(--mono); border: 1px solid var(--line2); white-space: nowrap; color: var(--text); }
+  .chip.des { border-color: var(--accent); color: var(--accent); }
+  .chip.eg { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .chip.ok { border-color: var(--accent); color: var(--accent); }
+  .chip.bad { background: var(--danger); border-color: var(--danger); color: var(--danger-ink); font-weight: 700; }
+  .chip.warn { border: 1px dashed var(--cipher); color: var(--cipher); font-weight: 700; }
+  .errtext { width: 100%; font-weight: 600; color: var(--danger); font-family: var(--sans); }
+  .hex { font-family: var(--mono); font-size: 11.5px; color: var(--cipher); word-break: break-all; }
+  #wire { font-family: var(--mono); background: color-mix(in srgb, var(--bg) 70%, var(--panel)); }
+  .frame { border-left: 3px solid var(--line2); padding: 6px 10px; margin: 6px 0; background: var(--panel); border-radius: 0 8px 8px 0; font-size: 12px; }
+  .frame.message, .frame.file { border-left-color: var(--cipher); }
+  .frame.tampered { border-left: 3px dashed var(--danger); background: repeating-linear-gradient(45deg, var(--panel) 0 8px, var(--stripe) 8px 16px); }
+  .frame .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
+  .frame { overflow-wrap: anywhere; }
+  .frame .chip, .meta .chip.bad { white-space: normal; max-width: 100%; }
+  #wire { overflow-x: hidden; }
+  .frame .dir { color: var(--accent); }
+  .frame .sub { font-family: var(--sans); }
+  .empty { color: var(--muted); text-align: center; padding: 30px 10px; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 0; }
+  .steps li { counter-increment: s; position: relative; padding: 6px 0 6px 34px; border-bottom: 1px dashed var(--line); }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); display: grid; place-items: center; font: 600 12px var(--mono); }
+  .steps .val { font-family: var(--mono); font-size: 12px; color: var(--cipher); word-break: break-all; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; white-space: nowrap; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  td { font-family: var(--mono); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 500; white-space: normal; vertical-align: bottom; }
+  td.win { color: var(--accent); font-weight: 600; }
+  .tests { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tests .chip { font-size: 10.5px; }
+  .eve { margin-top: 10px; padding: 10px; border: 2px dashed var(--danger); background: var(--danger-soft); border-radius: 10px; }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--danger); color: var(--danger-ink); font-weight: 600; padding: 8px 14px; border-radius: 8px; display: none; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .kpi { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .kpi b { display: block; font: 600 20px var(--mono); color: var(--accent); }
+  .kpi span { color: var(--muted); font-size: 11.5px; }
+  .barrow { display: grid; grid-template-columns: 7em minmax(0,1fr) 6.5em; gap: 8px; align-items: center; margin: 5px 0; font: 12px var(--mono); }
+  .bar { height: 12px; border-radius: 6px; background: var(--accent); }
+  .bar.alt { background: var(--cipher); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .controls label { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+  .controls .field { width: 6.5em; flex: none; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  .replay-banner { border: 1px dashed var(--cipher); background: color-mix(in srgb, var(--cipher) 10%, var(--panel)); border-radius: 12px; padding: 10px 14px; font-size: 13.5px; }
+  .replay-banner b { color: var(--cipher); font-family: var(--mono); }
+  a { color: var(--accent); }
+  pre.cmd { font: 13px/1.6 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; color: var(--text); margin: 0 0 10px; }
+  code { font-family: var(--mono); font-size: 12.5px; color: var(--cipher); }
+  .compose input[disabled], .compose button[disabled] { opacity: .55; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><span class="logo">&gt;_</span><span><span class="prompt">$</span> secure-chat lab</span> <small>DES-CBC vs ElGamal-2048, recorded from a real client/server stack</small></h1>
+    <div class="sub">Two real clients talk through a real relay server. The middle column is a wire tap: every byte that crosses the network, exactly as an eavesdropper sees it.</div>
+  </div>
+  <div class="head-right">
+  <button class="btn" id="theme" title="Switch between dark and light">◑ Light mode</button>
+  <div class="stats">
+    <div class="stat"><b id="st-msgs">0</b><span>messages</span></div>
+    <div class="stat"><b id="st-des">–</b><span>avg DES encrypt</span></div>
+    <div class="stat"><b id="st-eg">–</b><span>avg ElGamal encrypt</span></div>
+    <div class="stat"><b id="st-e2e">–</b><span>avg end-to-end</span></div>
+    <div class="stat"><b id="st-wire">0 B</b><span>bytes on wire</span></div>
+    <div class="stat"><b id="st-plain">0</b><span>plaintext frames on wire</span></div>
+  </div>
+  </div>
+</header>
+<main>
+  <div class="replay-banner" role="note">
+    <b>◷ Recorded replay.</b> No server runs here: every frame, ciphertext, timing, load-test figure and
+    test result on this page was captured from a real run of the lab (<span id="rec-when"></span>) and is
+    played back as it happened. The ciphers are pure Python, so nothing is re-computed in your browser.
+    <a href="#live">Run it live ↓</a>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <button class="btn primary" id="tour">▶︎ Run guided demo</button>
+    <span class="sub" id="tour-status">Plays a short scripted conversation: both ciphers, a long message, an image, and a tampering attack.</span>
+  </div>
+
+  <div class="row3">
+    <section class="panel alice" data-user="alice">
+      <div class="phead"><div style="display:flex;align-items:center"><span class="avatar">A</span><div><h2>Alice</h2><div class="sub">client → server</div></div></div>
+        <div class="seg"><button data-alg="DES" class="on">DES</button><button data-alg="ElGamal">ElGamal</button></div></div>
+      <div class="pbody chatbody"></div>
+      <div class="compose"><input type="text" placeholder="Replay: use the guided demo (run live to type)" maxlength="20000" disabled>
+        <button class="btn primary send" disabled>Send</button><button class="btn img" title="Send an image" disabled>▣</button><input type="file" accept="image/*" hidden></div>
+    </section>
+
+    <section class="panel">
+      <div class="phead"><div><h2><span class="ico">⇄</span> The wire <span class="sub">· what Eve captures</span></h2>
+        <div class="sub">Frames between clients and server (wire-tap proxy). Click a chat bubble to inspect it below.</div></div>
+        <button class="btn danger" id="tamper" title="Flip one bit of the next encrypted message in transit">↯ Tamper next message</button></div>
+      <div class="pbody chatbody" id="wire"><div class="empty">Waiting for traffic…</div></div>
+    </section>
+
+    <section class="panel bob" data-user="bob">
+      <div class="phead"><div style="display:flex;align-items:center"><span class="avatar">B</span><div><h2>Bob</h2><div class="sub">client → server</div></div></div>
+        <div class="seg"><button data-alg="DES">DES</button><button data-alg="ElGamal" class="on">ElGamal</button></div></div>
+      <div class="pbody chatbody"></div>
+      <div class="compose"><input type="text" placeholder="Replay: use the guided demo (run live to type)" maxlength="20000" disabled>
+        <button class="btn primary send" disabled>Send</button><button class="btn img" title="Send an image" disabled>▣</button><input type="file" accept="image/*" hidden></div>
+    </section>
+  </div>
+
+  <div class="row2">
+    <section class="panel">
+      <div class="phead"><h2><span class="ico">⌕</span> Message inspector</h2><button class="btn" id="eve-btn" disabled>◐ Let Eve attack this ciphertext</button></div>
+      <div class="pbody" id="inspector"><div class="empty">Send a message, then click its bubble to see every step from plaintext to ciphertext and back.</div></div>
+    </section>
+    <section class="panel">
+      <div class="phead"><h2><span class="ico">◷</span> Cipher benchmark</h2><button class="btn" id="bench-btn">Run benchmark</button></div>
+      <div class="pbody" id="bench"><div class="empty">Measures encrypt + decrypt time and ciphertext size for both ciphers at 32 B – 4 KB, on this machine.</div></div>
+    </section>
+  </div>
+
+  <div class="row2">
+    <section class="panel">
+      <div class="phead"><div><h2><span class="ico">⇶</span> Throughput load test</h2><div class="sub">Two extra clients fire messages through the real server as fast as they can. Latency includes queueing when the receiver can't keep up.</div></div></div>
+      <div class="pbody">
+        <div class="controls">
+          <label for="lt-alg">Cipher <select class="btn" id="lt-alg"><option>DES</option><option>ElGamal</option></select></label>
+          <label for="lt-count">Messages <select class="btn" id="lt-count"><option>50</option><option>200</option><option selected>500</option><option>2000</option></select></label>
+          <label for="lt-size">Bytes each <select class="btn" id="lt-size"><option selected>128</option><option>1024</option></select></label>
+          <button class="btn primary" id="lt-btn">Run load test</button>
+        </div>
+        <div id="lt-out" style="margin-top:12px"><div class="empty">Recorded runs: DES 500 and 2,000 × 128 B, 500 × 1 KB; ElGamal 50 and 200 × 128 B, 50 × 1 KB. Other choices replay the closest recorded run (its real settings are shown).</div></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="phead"><div><h2><span class="ico">≡</span> Server stats</h2><div class="sub">Counters kept by the relay server itself (no message content). Updates live.</div></div></div>
+      <div class="pbody" id="stats"><div class="empty">Loading…</div></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="phead"><div><h2><span class="ico">✓</span> Test suite</h2><div class="sub">Runs the project's own unittest suite (crypto, chat over a real server, file sharing, real GUI windows).</div></div>
+      <button class="btn" id="tests-btn">Run test suite</button></div>
+    <div class="pbody" id="tests"><div class="empty">Not run yet.</div></div>
+  </section>
+  <section class="panel" id="live">
+    <div class="phead"><div><h2><span class="ico">$</span> Run it live</h2><div class="sub">The real lab: two clients, a relay server and a wire tap on your machine, so you can type your own messages, tamper with any of them and run the benchmarks on your hardware.</div></div></div>
+    <div class="pbody">
+      <pre class="cmd">git clone https://github.com/Shalom-Mathew/secure_chat.git
+cd secure_chat
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+python -m demo.lab                # opens http://127.0.0.1:8765</pre>
+      <div class="sub">Needs Python 3.10+. The lab binds to 127.0.0.1 only. Tests: <code>python -m unittest discover -s tests -t .</code>
+      To refresh this replay: <code>python -m demo.record_replay</code> then <code>python -m demo.build_replay_page</code>.
+      Source: <a href="https://github.com/Shalom-Mathew/secure_chat">github.com/Shalom-Mathew/secure_chat</a></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="recording.js"></script>
+<script>
+// Replay shim: answers the lab page's /api/* calls from window.RECORDING (a real recorded run).
+// Nothing is computed here; requests that were not recorded get a clear error instead of fake data.
+(function () {
+  const R = window.RECORDING;
+  const realFetch = window.fetch.bind(window);
+  const wait = t => new Promise(r => setTimeout(r, t));
+  const used = new Set();
+  let released = R.initial_seq, sendsDone = 0, tamper = false, loadRuns = 0, testsStarted = 0;
+  const reply = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
+  const fixUrls = obj => JSON.parse(JSON.stringify(obj), (k, v) => (typeof v === "string" && R.files[v]) ? R.files[v] : v);
+  window.REPLAY = { reset() { used.clear(); released = R.initial_seq; sendsDone = 0; tamper = false; } };
+  window.fetch = async (url, opt = {}) => {
+    const u = new URL(url, location.href);
+    if (!u.pathname.includes("/api/")) return realFetch(url, opt);
+    const path = u.pathname.slice(u.pathname.indexOf("/api/"));
+    const body = opt.body ? JSON.parse(opt.body) : undefined;
+    switch (path) {
+      case "/api/events": {
+        const since = +u.searchParams.get("since") || 0;
+        return reply({ events: fixUrls(R.events.filter(e => e.seq > since && e.seq <= released)) });
+      }
+      case "/api/send": {
+        const i = R.sends.findIndex((s, k) => !used.has(k) && s.from === body.from &&
+          (body.image ? s.image : s.text === body.text));
+        if (i < 0) return reply({ error: "this is a recorded replay, so only the guided demo's messages exist. Run the lab live to send your own." }, 400);
+        used.add(i);
+        const s = R.sends[i];
+        await wait(Math.min(1500, Math.max(150, s.response.e2e_ms || 300)));
+        released = Math.max(released, s.release_seq); sendsDone = Math.max(sendsDone, i + 1); tamper = false;
+        return reply(fixUrls(s.response));
+      }
+      case "/api/tamper": tamper = !!body.on; return reply({ tamper_next: tamper });
+      case "/api/eve":
+        return R.eve[body.id] ? reply(R.eve[body.id]) : reply({ error: "pick a text message" }, 400);
+      case "/api/benchmark": await wait(900); return reply(R.benchmark);
+      case "/api/loadtest": {
+        const same = R.loadtests.filter(x => x.algorithm === body.algorithm);
+        const dist = x => Math.abs(Math.log(x.count / body.count)) + Math.abs(Math.log(x.size / body.size));
+        const r = same.sort((a, b) => dist(a) - dist(b))[0];
+        await wait(Math.min(2500, r.total_s * 1000));
+        loadRuns++;
+        return reply(r);
+      }
+      case "/api/stats": {
+        if (loadRuns) return reply(R.final_stats);
+        const snap = R.stats.filter(x => x.after_send <= sendsDone).pop();
+        return reply(snap.stats);
+      }
+      case "/api/tests":
+        if (body !== undefined) { testsStarted = Date.now(); return reply({ state: "running" }); }
+        if (!testsStarted) return reply({ state: "idle" });
+        return reply(Date.now() - testsStarted < 2500 ? { state: "running" } : R.tests);
+    }
+    return reply({ error: "not recorded" }, 404);
+  };
+})();
+</script>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") el.className = v; else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== undefined && v !== null && v !== false) el.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+  return el;
+};
+const meta = (attrs, ...kids) => h("div", { ...attrs, class: "meta" }, ...kids.flat().map(k => typeof k === "string" ? h("span", {}, k) : k));
+const ms = v => v == null ? "–" : v < 1 ? `${(v * 1000).toFixed(0)} µs` : v < 100 ? `${v.toFixed(1)} ms` : `${v.toFixed(0)} ms`;
+const bytes = n => n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`;
+const toast = t => { const el = $("#toast"); el.textContent = t; el.style.display = "block"; clearTimeout(el._t); el._t = setTimeout(() => el.style.display = "none", 4000); };
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+const state = { seq: 0, msgs: [], wireBytes: 0, plainFrames: 0, selected: null, alg: { alice: "DES", bob: "ElGamal" } };
+
+// ---------- user panels
+document.querySelectorAll("section[data-user]").forEach(panel => {
+  const user = panel.dataset.user;
+  panel.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
+    state.alg[user] = b.dataset.alg;
+    panel.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x === b));
+  });
+  const input = $("input[type=text]", panel), file = $("input[type=file]", panel);
+  const go = async () => { const t = input.value.trim(); if (!t) return; input.value = ""; await send(user, { text: t }); };
+  $(".send", panel).onclick = go;
+  input.onkeydown = e => { if (e.key === "Enter") go(); };
+  $(".img", panel).onclick = () => file.click();
+  file.onchange = async () => {
+    const f = file.files[0]; file.value = ""; if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return toast("Images are limited to 5 MB");
+    const b64 = await new Promise(res => { const rd = new FileReader(); rd.onload = () => res(rd.result.split(",")[1]); rd.readAsDataURL(f); });
+    await send(user, { image: b64, filename: f.name });
+  };
+});
+
+async function send(user, payload, alg) {
+  try {
+    const m = await api("/api/send", { from: user, algorithm: alg || state.alg[user], ...payload });
+    addMessage(m); return m;
+  } catch (e) { toast(`Send failed: ${e.message}`); }
+}
+
+function addMessage(m) {
+  if (state.msgs.some(x => x.id === m.id)) return;
+  state.msgs.push(m);
+  for (const who of ["alice", "bob"]) {
+    const body = $(`section[data-user=${who}] .chatbody`);
+    const mine = m.from === who;
+    const ok = m.status === "delivered" && m.intact !== false;
+    const algChip = h("span", { class: `chip ${m.algorithm === "DES" ? "des" : "eg"}` }, m.algorithm);
+    const status = m.status !== "delivered" ? h("span", { class: "chip bad" }, m.status === "rejected" ? "✗ rejected by receiver" : m.status)
+      : m.intact === false ? h("span", { class: "chip warn" }, "⚠︎ arrived altered") : null;
+    let content;
+    if (m.kind === "image") content = h("div", {}, h("div", { class: "txt" }, m.plaintext), (mine ? m.sent_url : m.received_url) ? h("img", { src: mine ? m.sent_url : m.received_url, alt: "image" }) : null);
+    else content = h("div", { class: "txt" }, mine ? m.plaintext : (m.received ?? (m.error ? "(could not decrypt)" : "")));
+    const metaEl = mine
+      ? meta({}, algChip, `enc ${ms(m.enc_ms)}`, `${bytes(m.plain_bytes)} → ${m.cipher ? bytes(m.cipher.bytes) : "encrypted"}`, m.tampered ? h("span", { class: "chip bad" }, "tampered in transit") : null, status)
+      : meta({}, algChip, `dec ${ms(m.dec_ms)}`, `e2e ${ms(m.e2e_ms)}`, ok ? h("span", { class: "chip ok" }, m.kind === "image" ? "✓ SHA-256 verified" : "✓ intact") : null, status,
+          m.error ? h("div", { class: "errtext" }, m.error) : null);
+    const b = h("div", { tabindex: "0", class: `bubble ${mine ? "out" : ""} ${ok ? "" : "failed"}`, "data-id": m.id, role: "button", "aria-label": `${m.from} to ${m.to}, ${m.algorithm}: inspect`, onclick: () => select(m.id), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(m.id); } } }, content, metaEl);
+    body.append(b); body.scrollTop = body.scrollHeight;
+  }
+  updateStats();
+  select(m.id);
+}
+
+function updateStats() {
+  const avg = (arr) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+  const text = state.msgs.filter(m => m.kind === "text");
+  $("#st-msgs").textContent = state.msgs.length;
+  $("#st-des").textContent = ms(avg(text.filter(m => m.algorithm === "DES" && m.enc_ms != null).map(m => m.enc_ms)));
+  $("#st-eg").textContent = ms(avg(text.filter(m => m.algorithm === "ElGamal" && m.enc_ms != null).map(m => m.enc_ms)));
+  $("#st-e2e").textContent = ms(avg(state.msgs.filter(m => m.e2e_ms != null && m.status === "delivered").map(m => m.e2e_ms)));
+  $("#st-wire").textContent = bytes(state.wireBytes);
+  $("#st-plain").textContent = state.plainFrames;
+  $("#st-plain").closest(".stat").classList.toggle("alert", state.plainFrames > 0);
+  $("#st-plain").closest(".stat").classList.toggle("good", state.plainFrames === 0);
+  $("#st-plain").textContent = state.plainFrames ? `${state.plainFrames} ✗` : "0 ✓";
+}
+
+// ---------- inspector
+function select(id) {
+  state.selected = id;
+  document.querySelectorAll(".bubble").forEach(b => b.classList.toggle("sel", b.dataset.id === id));
+  const m = state.msgs.find(x => x.id === id); if (!m) return;
+  $("#eve-btn").disabled = !(m.kind === "text" && m.cipher);
+  const box = $("#inspector"); box.replaceChildren();
+  const enc = new TextEncoder().encode(m.kind === "text" ? m.plaintext : "");
+  const steps = [];
+  steps.push([`${m.from} types the plaintext`, m.kind === "text" ? `"${m.plaintext.length > 120 ? m.plaintext.slice(0, 120) + "…" : m.plaintext}"` : m.plaintext]);
+  if (m.kind === "text") steps.push(["UTF-8 encode", `${enc.length} bytes: ${[...enc.slice(0, 24)].map(x => x.toString(16).padStart(2, "0")).join(" ")}${enc.length > 24 ? " …" : ""}`]);
+  if (m.algorithm === "DES" && m.kind === "text" && m.cipher) {
+    steps.push(["PKCS#7 pad to 8-byte blocks", `${enc.length} → ${m.cipher.blocks * 8} bytes (${m.cipher.blocks} blocks)`]);
+    steps.push(["Fresh random IV (so equal messages never look equal)", m.cipher.iv]);
+    steps.push(["DES-CBC with the 56-bit pre-shared key", m.cipher.body_hex + (m.cipher.bytes > 72 ? "…" : "")]);
+    steps.push(["base64(IV ‖ ciphertext) into a JSON frame", m.cipher.base64.slice(0, 120) + (m.cipher.base64.length > 120 ? "…" : "")]);
+  } else if (m.algorithm === "ElGamal" && m.kind === "text" && m.cipher) {
+    steps.push(["Split into 254-byte chunks, prefix 0x01, read as integer m < p", `${m.cipher.blocks} chunk(s)`]);
+    steps.push(["Pick a fresh random k; c1 = gᵏ mod p (2048-bit)", m.cipher.c1 + "…"]);
+    steps.push([`c2 = m · yᵏ mod p, using ${m.to}'s public key y`, m.cipher.c2 + "…"]);
+    steps.push(["Every block costs 2 × 256 bytes on the wire", `${m.plain_bytes} B plaintext → ${m.cipher.bytes} B ciphertext (×${(m.cipher.bytes / m.plain_bytes).toFixed(1)})`]);
+  } else if (m.kind === "image") {
+    steps.push(["SHA-256 of the image is attached for integrity", `${bytes(m.plain_bytes)} image`]);
+    steps.push([m.algorithm === "ElGamal" ? "Hybrid: random one-time DES key encrypts the image; only that 8-byte key is ElGamal-encrypted" : "DES-CBC encrypts the whole image with the shared key", "encrypted body sent as base64"]);
+  }
+  steps.push(["Server relays it; it never sees plaintext (clients send no 'original' field)", m.tampered ? "↯ Eve flipped one bit on the way" : "unchanged in transit"]);
+  steps.push([`${m.to} decrypts`, m.status === "delivered"
+      ? (m.kind === "image" ? `checksum OK in ${ms(m.dec_ms)}` : `${m.intact === false ? "⚠︎ got DIFFERENT text: " : "✓ got the same text"} ${m.intact === false ? JSON.stringify(m.received) : ""} in ${ms(m.dec_ms)}`)
+      : `✗ ${m.error || m.status}`]);
+  if (m.tampered) steps.push(["Lesson", m.algorithm === "DES" && m.kind === "text"
+      ? (m.status === "delivered" ? "DES-CBC alone has no integrity check: a flipped bit silently changed the message. Real systems add a MAC (or use AES-GCM)." : "The flipped bit broke the padding, so decryption failed. CBC only detects this by luck; a MAC would detect it always.")
+      : m.kind === "image" ? "The SHA-256 checksum caught the change and the image was refused." : "The altered block no longer decodes to a valid chunk, so the receiver rejected it."]);
+  const ol = h("ol", { class: "steps" }, steps.map(([t, v]) => h("li", {}, h("div", {}, t), h("div", { class: "val" }, v))));
+  const timing = meta({ style: "margin:10px 0 0" }, `encrypt ${ms(m.enc_ms)}`, `decrypt ${ms(m.dec_ms)}`, `end-to-end ${ms(m.e2e_ms)} (encrypt → proxy → server → proxy → decrypt)`);
+  box.append(ol, timing);
+}
+
+$("#eve-btn").onclick = async () => {
+  try {
+    const r = await api("/api/eve", { id: state.selected });
+    const old = $("#inspector .eve"); if (old) old.remove();
+    $("#inspector").append(h("div", { class: "eve" }, h("b", {}, "◐ Eve has the ciphertext from the wire"),
+      r.attempts.map(a => meta({ style: "font-size:12.5px;margin-top:6px" },
+        h("span", { class: `chip ${a.ok ? "bad" : "ok"}` }, a.ok ? "READ IT" : "failed"), `with ${a.how}:`, h("span", { class: "hex" }, a.result), `(${ms(a.ms)})`)),
+      h("div", { class: "sub", style: "margin-top:8px" }, r.note)));
+  } catch (e) { toast(e.message); }
+};
+
+// ---------- wire
+function addFrame(e) {
+  state.wireBytes += e.bytes;
+  if (e.plaintext_on_wire) state.plainFrames++;
+  const wire = $("#wire"); const empty = $(".empty", wire); if (empty) empty.remove();
+  const c = e.cipher;
+  const detail = c ? h("div", { class: "hex" }, c.kind === "ElGamal" ? `c1=${c.c1.slice(0, 48)}… c2=${c.c2.slice(0, 48)}…` : c.body_hex.slice(0, 96) + "…") : null;
+  wire.append(h("div", { class: `frame ${e.type} ${e.tampered ? "tampered" : ""}` },
+    h("div", { class: "top" }, h("span", { class: "dir" }, `${e.src} → ${e.dst}`), h("span", {}, e.algorithm ? h("span", { class: `chip ${e.algorithm === "DES" ? "des" : "eg"}` }, e.algorithm) : null, " ", h("span", { class: "chip" }, e.type), " ", bytes(e.bytes))),
+    h("div", { class: "sub" }, e.summary), detail,
+    e.tampered ? h("div", { class: "chip bad" }, `↯ tampered: ${e.tampered}`) : null,
+    (e.type === "message" || e.type === "file") && !e.plaintext_on_wire ? h("div", { class: "chip ok", style: "margin-top:3px" }, "no plaintext in frame") : null));
+  wire.scrollTop = wire.scrollHeight;
+}
+
+$("#tamper").onclick = async () => {
+  const on = !$("#tamper").classList.contains("on");
+  const r = await api("/api/tamper", { on });
+  setTamper(r.tamper_next);
+};
+function setTamper(on) { $("#tamper").classList.toggle("on", on); $("#tamper").textContent = on ? "↯ ARMED: next message will be tampered" : "↯ Tamper next message"; }
+
+async function poll() {
+  try {
+    const r = await api(`/api/events?since=${state.seq}`);
+    for (const e of r.events) {
+      state.seq = Math.max(state.seq, e.seq);
+      if (e.kind === "wire") addFrame(e);
+      else if (e.kind === "chat") addMessage(e.message);
+      else if (e.kind === "error") toast(`${e.user}: ${e.text}`);
+    }
+    setTamper(r.tamper_next); updateStats();
+  } catch (e) { console.error("poll failed:", e); }
+  setTimeout(poll, 400);
+}
+
+// ---------- benchmark
+$("#bench-btn").onclick = async () => {
+  const btn = $("#bench-btn"); btn.disabled = true; btn.textContent = "Running…";
+  $("#bench").replaceChildren(h("div", { class: "empty" }, "Benchmarking on this machine…"));
+  try {
+    const r = await api("/api/benchmark", {});
+    const rows = r.rows.map(x => h("tr", {}, h("td", {}, bytes(x.size)),
+      h("td", {}, ms(x.DES.enc_ms)), h("td", {}, ms(x.DES.dec_ms)),
+      h("td", {}, ms(x.ElGamal.enc_ms_plain_pow)), h("td", { class: "win" }, ms(x.ElGamal.enc_ms)),
+      h("td", {}, `${(x.ElGamal.enc_ms_plain_pow / x.ElGamal.enc_ms).toFixed(1)}×`),
+      h("td", {}, ms(x.ElGamal.dec_ms))));
+    const big = r.rows[r.rows.length - 1];
+    const speed = big.ElGamal.enc_ms_plain_pow / big.ElGamal.enc_ms;
+    $("#bench").replaceChildren(
+      h("div", { class: "scroll" }, h("table", {}, h("tr", {}, h("th", {}, "Plaintext"), h("th", {}, "DES enc"), h("th", {}, "DES dec"),
+        h("th", {}, "ElGamal enc (pow)"), h("th", {}, "ElGamal enc (tables)"), h("th", {}, "Gain"), h("th", {}, "ElGamal dec")), rows)),
+      h("div", { style: "margin-top:12px" },
+        h("div", { class: "barrow" }, h("span", {}, "plain pow"), h("div", { class: "bar alt", style: "width:100%" }), h("span", {}, ms(big.ElGamal.enc_ms_plain_pow))),
+        h("div", { class: "barrow" }, h("span", {}, "tables"), h("div", { class: "bar", style: `width:${(100 / speed).toFixed(1)}%` }), h("span", {}, ms(big.ElGamal.enc_ms))),
+        h("div", { class: "barrow" }, h("span", {}, "DES"), h("div", { class: "bar", style: `width:${Math.max(0.5, 100 * big.DES.enc_ms / big.ElGamal.enc_ms_plain_pow).toFixed(2)}%` }), h("span", {}, ms(big.DES.enc_ms)))),
+      h("div", { class: "sub", style: "margin-top:10px" },
+        `Encrypting ${bytes(big.size)}: precomputed fixed-base tables for g and the recipient's key make ElGamal ${speed.toFixed(1)}× faster than plain modular exponentiation, ` +
+        `yet it is still ${Math.round(big.ElGamal.enc_ms / big.DES.enc_ms).toLocaleString()}× slower and ${big.ElGamal.expansion.toFixed(1)}× bigger than DES. ` +
+        `That is why images use hybrid encryption: a one-time DES key for the bytes, ElGamal only for that 8-byte key. Key generation: ${ms(r.keygen_ms)}.`));
+  } catch (e) { toast(e.message); }
+  btn.disabled = false; btn.textContent = "Run again";
+};
+
+// ---------- load test
+const ltRuns = [];
+$("#lt-alg").onchange = () => { $("#lt-count").value = $("#lt-alg").value === "DES" ? 500 : 50; $("#lt-count").max = $("#lt-alg").value === "DES" ? 2000 : 200; };
+$("#lt-btn").onclick = async () => {
+  const btn = $("#lt-btn"); btn.disabled = true; btn.textContent = "Running…";
+  try {
+    const r = await api("/api/loadtest", { algorithm: $("#lt-alg").value, count: +$("#lt-count").value, size: +$("#lt-size").value });
+    ltRuns.push(r);
+    const best = Math.max(...ltRuns.map(x => x.msgs_per_s));
+    $("#lt-out").replaceChildren(
+      h("div", { class: "kpis" },
+        h("div", { class: "kpi" }, h("b", {}, Math.round(r.msgs_per_s).toLocaleString()), h("span", {}, "messages / s")),
+        h("div", { class: "kpi" }, h("b", {}, ms(r.p50_ms)), h("span", {}, "median latency")),
+        h("div", { class: "kpi" }, h("b", {}, ms(r.p95_ms)), h("span", {}, "95th percentile")),
+        h("div", { class: "kpi" }, h("b", {}, `${r.delivered}/${r.count}`), h("span", {}, r.complete ? "✓ all delivered" : "✗ incomplete"))),
+      h("div", { class: "sub", style: "margin-bottom:6px" }, `${r.algorithm}, ${r.count} × ${bytes(r.size)} in ${r.total_s.toFixed(2)} s (${r.kb_per_s.toFixed(1)} KB/s of plaintext). Runs so far:`),
+      ...ltRuns.slice(-6).map(x => h("div", { class: "barrow" }, h("span", {}, `${x.algorithm} ×${x.count}`),
+        h("div", { class: `bar ${x.algorithm === "ElGamal" ? "alt" : ""}`, style: `width:${Math.max(0.5, 100 * x.msgs_per_s / best).toFixed(1)}%` }),
+        h("span", {}, `${Math.round(x.msgs_per_s).toLocaleString()}/s`))),
+      ...(r.errors.length ? [h("div", { class: "errtext" }, r.errors.join("; "))] : []));
+  } catch (e) { toast(e.message); }
+  btn.disabled = false; btn.textContent = "Run load test";
+};
+
+// ---------- server stats
+async function pollStats() {
+  try {
+    const st = await api("/api/stats");
+    const algs = Object.entries(st.by_algorithm);
+    const total = Math.max(1, ...algs.map(([, v]) => v));
+    $("#stats").replaceChildren(
+      h("div", { class: "kpis" },
+        h("div", { class: "kpi" }, h("b", {}, st.messages.toLocaleString()), h("span", {}, "messages relayed")),
+        h("div", { class: "kpi" }, h("b", {}, st.files), h("span", {}, "images relayed")),
+        h("div", { class: "kpi" }, h("b", {}, st.online.length), h("span", {}, `online (peak ${st.peak_online})`)),
+        h("div", { class: "kpi" }, h("b", {}, st.undeliverable + st.rejected_registrations), h("span", {}, "undeliverable / rejected"))),
+      ...algs.map(([k, v]) => h("div", { class: "barrow" }, h("span", {}, k), h("div", { class: `bar ${k === "ElGamal" ? "alt" : ""}`, style: `width:${(100 * v / total).toFixed(1)}%` }), h("span", {}, v.toLocaleString()))),
+      h("div", { class: "sub", style: "margin-top:8px" }, `Online now: ${st.online.join(", ") || "nobody"} · uptime ${Math.round(st.uptime_s)} s · ${st.connections} connections`));
+  } catch (e) { console.error("stats failed:", e); }
+  setTimeout(pollStats, 2000);
+}
+
+// ---------- tests
+$("#tests-btn").onclick = async () => {
+  await api("/api/tests", {});
+  const btn = $("#tests-btn"); btn.disabled = true;
+  const t0 = Date.now();
+  const tick = async () => {
+    const r = await api("/api/tests");
+    if (r.state === "running") {
+      btn.textContent = `Running… ${((Date.now() - t0) / 1000).toFixed(0)} s`;
+      $("#tests").replaceChildren(h("div", { class: "empty" }, "Running the suite (GUI tests briefly open real windows)…"));
+      return setTimeout(tick, 700);
+    }
+    btn.disabled = false; btn.textContent = "Run again";
+    const passed = r.results.filter(x => x.result === "ok").length;
+    const groups = {};
+    r.results.forEach(x => (groups[x.module] ||= []).push(x));
+    $("#tests").replaceChildren(
+      h("div", { style: "margin-bottom:8px" }, h("span", { class: `chip ${r.ok ? "ok" : "bad"}`, style: "font-size:13px" }, r.ok ? "PASSED" : "FAILED"), ` ${passed}/${r.ran} tests in ${r.seconds.toFixed(1)} s`),
+      ...Object.entries(groups).map(([mod, list]) => h("div", { style: "margin:6px 0" }, h("div", { class: "sub" }, `${mod} (${list.length})`),
+        h("div", { class: "tests" }, list.map(x => h("span", { class: `chip ${x.result === "ok" ? "ok" : "bad"}`, title: `${x.case}.${x.test}: ${x.result}` }, x.test.replace(/^test_/, "")))))),
+      ...(r.tail ? [h("pre", { class: "hex" }, r.tail)] : []));
+  };
+  tick();
+};
+
+// ---------- guided tour
+const sleep = t => new Promise(r => setTimeout(r, t));
+$("#tour").onclick = async () => {
+  if (state.msgs.length) { location.reload(); return; }
+  const btn = $("#tour"), st = $("#tour-status"); btn.disabled = true;
+  const say = t => st.textContent = t;
+  try {
+    say("1/6 Alice sends with DES-CBC (shared secret key)…");
+    await send("alice", { text: "Hi Bob! This one is DES-CBC with our pre-shared key." }, "DES"); await sleep(1200);
+    say("2/6 Bob answers with ElGamal (Alice's public key)…");
+    await send("bob", { text: "Hi Alice, replying with ElGamal using your 2048-bit public key." }, "ElGamal"); await sleep(1200);
+    say("3/6 A long ElGamal message is split into 254-byte chunks…");
+    await send("alice", { text: "Long message test: " + "The quick brown fox jumps over the lazy dog. ".repeat(14) }, "ElGamal"); await sleep(1200);
+    say("4/6 Bob sends an encrypted image (hybrid ElGamal + one-time DES key)…");
+    const img = await sampleImage();
+    await send("bob", { image: img, filename: "lab-sample.png" }, "ElGamal"); await sleep(1200);
+    say("5/6 Eve flips one bit of a DES message in transit…");
+    await api("/api/tamper", { on: true }); setTamper(true);
+    await send("alice", { text: "Transfer 100 to Bob. Signed, Alice. (DES-CBC has no MAC!)" }, "DES"); await sleep(1200);
+    say("6/6 Eve flips one bit of an ElGamal message…");
+    await api("/api/tamper", { on: true }); setTamper(true);
+    await send("bob", { text: "Meet at noon." }, "ElGamal");
+    say("Done. Click any bubble to inspect it, or let Eve attack a ciphertext. Then try the benchmark and test suite.");
+  } catch (e) { say(`Stopped: ${e.message}`); }
+  btn.disabled = false;
+};
+function sampleImage() {
+  const c = document.createElement("canvas"); c.width = 320; c.height = 160; const g = c.getContext("2d");
+  const grad = g.createLinearGradient(0, 0, 320, 160); grad.addColorStop(0, "#0e7490"); grad.addColorStop(1, "#22d3ee");
+  g.fillStyle = grad; g.fillRect(0, 0, 320, 160); g.fillStyle = "#fbbf24"; g.fillRect(0, 140, 320, 20);
+  g.fillStyle = "#062a31"; g.font = "bold 24px Consolas, monospace";
+  g.fillText(">_ encrypted image", 22, 72); g.font = "16px Consolas, monospace"; g.fillText(new Date().toLocaleTimeString(), 22, 104);
+  return Promise.resolve(c.toDataURL("image/png").split(",")[1]);
+}
+
+// ---------- theme (dark / light)
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $("#theme").textContent = t === "dark" ? "◑ Light mode" : "◐ Dark mode";
+  try { localStorage.setItem("lab-theme", t); } catch { /* private mode */ }
+}
+$("#theme").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+applyTheme((() => { try { return localStorage.getItem("lab-theme") || "dark"; } catch { return "dark"; } })());
+
+$("#rec-when").textContent = `${RECORDING.recorded_at}, ${RECORDING.machine}`;
+poll();
+pollStats();
+</script>
+</body>
+</html>

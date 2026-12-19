@@ -4,6 +4,7 @@ import base64
 import contextlib
 import io
 import json
+import os
 import threading
 import unittest
 import urllib.error
@@ -157,6 +158,32 @@ class LabTests(unittest.TestCase):
         self.assertGreaterEqual(st["messages"], 1)
         self.assertNotIn("count me", json.dumps(st))
 
+
+class ReplayPageTests(unittest.TestCase):
+    """The GitHub Pages replay in docs/ is generated from the live page plus a real recording."""
+
+    def test_replay_page_builds_from_live_page(self):
+        import contextlib, io, tempfile
+        from demo import build_replay_page
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            html = build_replay_page.build(os.path.join(d, "index.html"))
+        self.assertIn('src="recording.js"', html)
+        self.assertIn("Recorded replay", html)
+        self.assertIn('id="live"', html)
+        self.assertNotIn('src="/', html)  # relative paths only, so it works under /<repo>/ on Pages
+
+    def test_recording_is_complete_and_real(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "recording.js")
+        if not os.path.exists(path):
+            self.skipTest("no recording yet (python -m demo.record_replay)")
+        text = open(path, encoding="utf-8").read()
+        rec = json.loads(text[text.index("{"):text.rindex(";")])
+        self.assertEqual(len(rec["sends"]), 6)
+        self.assertTrue(rec["tests"]["ok"])
+        self.assertTrue(all(r["complete"] for r in rec["loadtests"]))
+        self.assertTrue(all(e["kind"] != "wire" or not e.get("plaintext_on_wire") for e in rec["events"]))
+        for rel in rec["files"].values():
+            self.assertTrue(os.path.exists(os.path.join(os.path.dirname(path), rel)), rel)
 
 if __name__ == "__main__":
     unittest.main()

@@ -4,6 +4,7 @@ Skipped automatically when no display is available (e.g. headless CI).
 """
 
 import contextlib
+import gc
 import io
 import os
 import tempfile
@@ -51,6 +52,11 @@ class GuiTests(unittest.TestCase):
             if t is not threading.current_thread():
                 t.join(max(0.0, end - time.time()))
         self.root.destroy()
+        # Free the GUI's Tk objects here, on the main thread. Left in reference cycles, they
+        # would be collected whenever the garbage collector next runs, which may be on a server
+        # thread of a later test, and that crashes Tk the same way.
+        self.alice = self.bob = self.top = self.root = None
+        gc.collect()
         self.tmp.cleanup()
         self._log.__exit__(None, None, None)
 
