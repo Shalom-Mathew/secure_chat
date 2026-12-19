@@ -2,7 +2,7 @@
 
 A small client/server chat application that encrypts messages and images with **DES** or **ElGamal**, built for a cryptography course. A Tkinter GUI talks to a threaded relay server over plain TCP sockets.
 
-**Live lab:** RENDER_URL · **Recorded replay (no server):** PAGES_URL
+**Live lab:** RENDER_URL · **Recorded replay (no server):** https://secure-chat-lab.pages.dev
 
 > **Educational project.** DES is obsolete, the demo DES key is public, and the server can log plaintext by design (see [Security notes](#security-notes)). Do not use this to protect real secrets.
 
