@@ -179,6 +179,7 @@
   <div class="stage">
   <div class="tourbar">
     <button class="btn primary" id="tour">▶︎ Run guided demo</button>
+    <button class="btn" id="rerun" title="Clear both conversations, the wire log, the inspector and the session totals, so the demo starts fresh">↺ Re-run</button>
     <span class="sub" id="tour-status">Plays a short scripted conversation: both ciphers, a long message, an image, and a tampering attack.</span>
   </div>
 
@@ -418,7 +419,7 @@ $("#tamper").onclick = async () => {
   const r = await api("/api/tamper", { on });
   setTamper(r.tamper_next);
 };
-function setTamper(on) { $("#tamper").classList.toggle("on", on); $("#tamper").setAttribute("aria-pressed", on); $("#tamper").textContent = on ? "↯ ARMED: next message will be tampered" : "↯ Tamper next message"; }
+function setTamper(on) { on = !!on; $("#tamper").classList.toggle("on", on); $("#tamper").setAttribute("aria-pressed", on); $("#tamper").textContent = on ? "↯ ARMED: next message will be tampered" : "↯ Tamper next message"; }
 
 async function poll() {
   try {
@@ -533,7 +534,7 @@ $("#tests-btn").onclick = async () => {
 // ---------- guided tour
 const sleep = t => new Promise(r => setTimeout(r, t));
 $("#tour").onclick = async () => {
-  const btn = $("#tour"), st = $("#tour-status"); btn.disabled = true;
+  const btn = $("#tour"), st = $("#tour-status"); btn.disabled = true; $("#rerun").disabled = true;
   const say = t => st.textContent = t;
   try {
     say("1/6 Alice sends with DES-CBC (shared secret key)…");
@@ -553,7 +554,33 @@ $("#tour").onclick = async () => {
     await send("bob", { text: "Meet at noon." }, "ElGamal");
     say("Done. Click any bubble to inspect it, or let Eve attack a ciphertext. Then try the benchmark and test suite.");
   } catch (e) { say(`Stopped: ${e.message}`); }
-  btn.disabled = false;
+  btn.disabled = false; $("#rerun").disabled = false;
+};
+
+// ---------- re-run: clear the whole chat interface so the demo starts fresh.
+// Only the page's view is reset; event polling carries on from the current sequence number,
+// so nothing already shown comes back. The server's own counters (Server stats panel) are kept.
+const BLANK = Object.fromEntries(["alice", "bob"].map(u => [u, $(`section[data-user=${u}] .chatbody`).innerHTML])
+  .concat([["wire", $("#wire").innerHTML], ["inspector", $("#inspector").innerHTML], ["tour", $("#tour-status").textContent]]));
+const DEFAULT_ALG = { alice: "DES", bob: "ElGamal" };
+$("#rerun").onclick = async () => {
+  window.REPLAY?.reset();  // replay page: lets the recorded guided demo play again
+  try { await api("/api/tamper", { on: false }); } catch (e) { /* the view is cleared either way */ }
+  setTamper(false);
+  Object.assign(state, { msgs: [], wireBytes: 0, plainFrames: 0, selected: null });
+  for (const u of ["alice", "bob"]) {
+    const panel = $(`section[data-user=${u}]`), body = $(".chatbody", panel);
+    body.innerHTML = BLANK[u]; body._follow = true; body.scrollTop = 0;
+    $(".compose input[type=text]", panel).value = "";
+    $(".compose input[type=file]", panel).value = "";
+    $(`.seg button[data-alg=${DEFAULT_ALG[u]}]`, panel).click();
+  }
+  const wire = $("#wire"); wire.innerHTML = BLANK.wire; wire._follow = true; wire.scrollTop = 0;
+  $("#inspector").innerHTML = BLANK.inspector; $("#eve-btn").disabled = true;
+  $("#tour-status").textContent = BLANK.tour;
+  updateStats();
+  toast("Cleared. Run the guided demo or type a message to start again.");
+  $("#tour").focus();
 };
 function sampleImage() {
   const c = document.createElement("canvas"); c.width = 320; c.height = 160; const g = c.getContext("2d");

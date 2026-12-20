@@ -47,7 +47,7 @@ SHIM = r"""<script src="recording.js"></script>
     switch (path) {
       case "/api/events": {
         const since = +u.searchParams.get("since") || 0;
-        return reply({ events: fixUrls(stream.filter(e => e.seq > since)) });
+        return reply({ events: fixUrls(stream.filter(e => e.seq > since)), tamper_next: tamper });
       }
       case "/api/send": {
         const i = body.image ? -1 : R.sends.findIndex((s, k) => !used.has(k) && s.from === body.from && !s.image &&
