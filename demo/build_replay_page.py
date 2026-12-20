@@ -157,7 +157,7 @@ def build(out=OUT):
         "A recorded replay of a real session: two real clients talked through a real relay server while the page shows")
     sub("</style>", CSS)
     sub("live on a real client/server stack</small>", "recorded from a real client/server stack</small>")
-    sub("<main id=\"main\">\n", "<main id=\"main\">\n" + BANNER)
+    sub("<div class=\"stage\">\n", "<div class=\"stage\">\n" + BANNER)  # banner sits in the one-screen chat stage
     sub("</main>", LIVE + "</main>")
     # Typing stays enabled: the visitor's own messages are encrypted in the browser (chatcrypto.js).
     sub('placeholder="Message to Bob…"', 'placeholder="Message to Bob… (encrypted in your browser)"')

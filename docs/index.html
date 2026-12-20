@@ -136,6 +136,22 @@
   .controls { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; }
   .controls label { color: var(--muted); font-size: var(--fs-sm); display: flex; gap: var(--s2); align-items: center; }
   .controls .field { width: 6.5em; flex: none; }
+  /* App shell: on desktop the page itself never scrolls. The header keeps its size, <main> takes the
+     rest of the viewport and scrolls on its own, and the chat stage (guided-demo bar + Alice | wire | Bob)
+     fills exactly one screen of it, so every conversation and the wire log scroll inside their panels. */
+  @media (min-width: 961px) {
+    html, body { height: 100%; }
+    body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    header { flex: none; }
+    main { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0;
+      padding-block: var(--s4) var(--s6); padding-inline: max(24px, 4vw, calc((100% - 1500px) / 2 + max(24px, 4vw))); }
+    main > * { flex-shrink: 0; }
+    .stage { height: 100%; min-height: 460px; display: flex; flex-direction: column; gap: var(--s4); }
+    .stage > .row3 { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+    .row3 > .panel { min-height: 0; }
+    .row3 .phead, .row3 .compose { flex: none; }
+    .row3 .chatbody { height: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+  }
   .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   .replay-banner { border: 1px dashed var(--line2); background: var(--panel); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: var(--fs-sm); line-height: 1.6; }
@@ -167,6 +183,7 @@
   </div>
 </header>
 <main id="main">
+  <div class="stage">
   <div class="replay-banner" role="note">
     <b>◷ Recorded replay.</b> No server runs here: the guided demo, load tests, benchmark and test results
     were captured from a real run of the lab (<span id="rec-when"></span>) and are played back as they happened.
@@ -202,6 +219,7 @@
       <div class="compose"><input type="text" aria-label="Message from Bob to Alice" placeholder="Message to Alice… (encrypted in your browser)" maxlength="20000">
         <button class="btn primary send">Send</button><button class="btn img" title="Send an image" aria-label="Send an image">▣</button><input type="file" accept="image/*" hidden></div>
     </section>
+  </div>
   </div>
 
   <div class="row2">
@@ -368,6 +386,22 @@ async function api(path, body) {
   return j;
 }
 
+// Log panels follow new entries only while the reader is already at (or near) the bottom, so
+// scrolling up to read older entries is never interrupted.
+const nearBottom = el => el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+function appendPinned(box, node) {
+  // "Following" is decided by the reader's own scrolling, not re-measured on each append, so late
+  // reflows (web fonts, images) can't make the panel lose its place at the bottom.
+  if (box._follow === undefined) { box._follow = true; box.addEventListener("scroll", () => { box._follow = nearBottom(box); }, { passive: true }); }
+  const stick = box._follow;
+  box.append(node);
+  if (!stick) return;
+  box.scrollTop = box.scrollHeight;
+  node.querySelectorAll("img").forEach(img => img.addEventListener("load", () => { box.scrollTop = box.scrollHeight; }, { once: true }));
+}
+// Web fonts arriving after the first batch of entries make them taller: re-pin the panels still following.
+document.fonts?.ready.then(() => document.querySelectorAll(".chatbody").forEach(box => { if (box._follow) box.scrollTop = box.scrollHeight; }));
+
 const state = { seq: 0, msgs: [], wireBytes: 0, plainFrames: 0, selected: null, alg: { alice: "DES", bob: "ElGamal" } };
 
 // ---------- user panels
@@ -415,7 +449,7 @@ function addMessage(m) {
       : meta({}, algChip, `dec ${ms(m.dec_ms)}`, `e2e ${ms(m.e2e_ms)}`, ok ? h("span", { class: "chip ok" }, m.kind === "image" ? "✓ SHA-256 verified" : "✓ intact") : null, status,
           m.error ? h("div", { class: "errtext" }, m.error) : null);
     const b = h("div", { tabindex: "0", class: `bubble ${mine ? "out" : ""} ${ok ? "" : "failed"}`, "data-id": m.id, role: "button", "aria-label": `${m.from} to ${m.to}, ${m.algorithm}: inspect`, onclick: () => select(m.id), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(m.id); } } }, content, metaEl);
-    body.append(b); body.scrollTop = body.scrollHeight;
+    appendPinned(body, b);
   }
   updateStats();
   select(m.id);
@@ -490,12 +524,11 @@ function addFrame(e) {
   const wire = $("#wire"); const empty = $(".empty", wire); if (empty) empty.remove();
   const c = e.cipher;
   const detail = c ? h("div", { class: "hex" }, c.kind === "ElGamal" ? `c1=${c.c1.slice(0, 48)}… c2=${c.c2.slice(0, 48)}…` : c.body_hex.slice(0, 96) + "…") : null;
-  wire.append(h("div", { class: `frame ${e.type} ${e.tampered ? "tampered" : ""}` },
+  appendPinned(wire, h("div", { class: `frame ${e.type} ${e.tampered ? "tampered" : ""}` },
     h("div", { class: "top" }, h("span", { class: "dir" }, `${e.src} → ${e.dst}`), h("span", {}, e.algorithm ? h("span", { class: `chip ${e.algorithm === "DES" ? "des" : "eg"}` }, e.algorithm) : null, " ", h("span", { class: "chip" }, e.type), " ", bytes(e.bytes))),
     h("div", { class: "sub" }, e.summary), detail,
     e.tampered ? h("div", { class: "chip bad" }, `↯ tampered: ${e.tampered}`) : null,
     (e.type === "message" || e.type === "file") && !e.plaintext_on_wire ? h("div", { class: "chip ok", style: "margin-top:3px" }, "no plaintext in frame") : null));
-  wire.scrollTop = wire.scrollHeight;
 }
 
 $("#tamper").onclick = async () => {
