@@ -133,12 +133,12 @@ python -m demo.lab                # opens http://127.0.0.1:8765</pre>
   </section>
 """
 
-CSS = """  .replay-banner { border: 1px dashed var(--line2); background: var(--panel); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: var(--fs-sm); line-height: 1.6; }
-  .replay-banner b { color: var(--strong); font-family: var(--mono); }
-  a { color: var(--strong); text-underline-offset: 3px; }
+CSS = """  .replay-banner { border: 1px dashed var(--cipher); background: color-mix(in srgb, var(--cipher) 8%, var(--panel)); border-radius: var(--r-md); padding: var(--s3) var(--s4); font-size: var(--fs-sm); line-height: 1.6; }
+  .replay-banner b { color: var(--cipher); font-family: var(--mono); }
+  a { color: var(--accent); text-underline-offset: 3px; }
   a:hover { text-decoration-thickness: 2px; }
   pre.cmd { font: var(--fs-sm)/1.7 var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s3) var(--s4); overflow-x: auto; color: var(--text); margin: 0 0 var(--s3); }
-  code { font-family: var(--mono); font-size: var(--fs-xs); color: var(--strong); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+  code { font-family: var(--mono); font-size: var(--fs-xs); color: var(--cipher); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
   .compose input[disabled], .compose button[disabled] { opacity: .55; cursor: not-allowed; }
 </style>"""
 
